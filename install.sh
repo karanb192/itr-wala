@@ -87,6 +87,23 @@ while [ $# -gt 0 ]; do
 done
 TARGET="${TARGET:-claude}"
 
+# Keep the executable in the array too: stock macOS Bash rejects expansion of
+# an empty argument array under nounset.
+PYTHON=()
+for candidate in python3 python py; do
+  command -v "$candidate" >/dev/null 2>&1 || continue
+  command_args=("$candidate")
+  if [ "$candidate" = py ]; then command_args+=(-3); fi
+  if "${command_args[@]}" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    PYTHON=("${command_args[@]}")
+    break
+  fi
+done
+if [ "${#PYTHON[@]}" -eq 0 ]; then
+  echo "ERROR: Python 3.9+ is required (tried python3, python, py -3)." >&2
+  exit 1
+fi
+
 # init+fetch rather than clone: resolves a tag, branch OR commit SHA through
 # one path, so ITR_WALA_REF can pin an exact reviewed commit. Every step gates
 # the next explicitly - `set -e` does NOT apply inside a command on the left of
@@ -118,8 +135,13 @@ else
   echo "  fetched commit $(git -C "$SRC" rev-parse HEAD)"
 fi
 
-INSTALLED=()
+move_directory() {
+  # mv can silently nest one install inside another when two installers race.
+  "${PYTHON[@]}" -c 'import os, sys; os.rename(*sys.argv[1:])' "$1" "$2"
+}
+
 install_into() {
+  local target="$1/$SKILL" source="$SRC/skills/$SKILL" parent stage
   # Refuse to delete somebody else's file that happens to sit where a skills
   # directory (or the installed skill) belongs.
   if [ -e "$1" ] && [ ! -d "$1" ]; then
@@ -127,19 +149,40 @@ install_into() {
     return 1
   fi
   mkdir -p "$1"
+  parent="$(cd "$1" && pwd -P)"
+  source="$(cd "$source" && pwd -P)"
+  if [ "$source" -ef "$target" ]; then
+    PYTHONDONTWRITEBYTECODE=1 "${PYTHON[@]}" "$source/scripts/test_tax_engine.py"
+    echo "  already available from checkout -> $target"
+    return
+  fi
+  case "$parent/" in "$source/"*) echo "ERROR: destination is inside the skill source." >&2; return 1 ;; esac
+  case "$source/" in "$parent/$SKILL/"*) echo "ERROR: destination contains the skill source." >&2; return 1 ;; esac
+  if [ -L "$target" ]; then
+    echo "ERROR: '$target' is a symbolic link. Move it aside and rerun." >&2
+    return 1
+  fi
   if [ -e "$1/$SKILL" ] && [ ! -d "$1/$SKILL" ]; then
     echo "ERROR: '$1/$SKILL' exists and is a file, not an installed skill directory. Move it aside and rerun." >&2
     return 1
   fi
-  if [ -d "$1/$SKILL" ]; then
-    echo "  replacing existing install at $1/$SKILL"
-    rm -rf "${1:?}/$SKILL"
+  stage="$(mktemp -d "$1/.itr-wala.XXXXXXXX")"
+  if ! cp -R "$source" "$stage/new" ||
+     ! PYTHONDONTWRITEBYTECODE=1 "${PYTHON[@]}" "$stage/new/scripts/test_tax_engine.py"; then
+    rm -rf "$stage"
+    echo "ERROR: could not copy or verify $target" >&2
+    return 1
   fi
-  cp -R "$SRC/skills/$SKILL" "$1/$SKILL"
-  find "$1/$SKILL" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
-  find "$1/$SKILL" -name '*.pyc' -delete 2>/dev/null || true
-  INSTALLED+=("$1/$SKILL")
-  echo "  installed -> $1/$SKILL"
+  find "$stage/new" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+  find "$stage/new" -name '*.pyc' -delete 2>/dev/null || true
+  if [ -d "$target" ]; then move_directory "$target" "$stage/previous"; fi
+  if ! move_directory "$stage/new" "$target"; then
+    if [ -d "$stage/previous" ]; then move_directory "$stage/previous" "$target"; fi
+    rm -rf "$stage"
+    return 1
+  fi
+  rm -rf "$stage"
+  echo "  OK   $target"
 }
 
 install_codex_home() {
@@ -176,45 +219,6 @@ case "$TARGET" in
     ;;
 esac
 
-# Pick an interpreter that is actually Python 3.9+: presence on PATH is not
-# enough (`python` can be Python 2, and `py` needs `-3` so the launcher cannot
-# pick an unexpected version). Keep the command and its arguments in an array
-# so `py -3` is invoked exactly as it was probed.
-PYTHON=()
-for candidate in python3 python py; do
-  command -v "$candidate" >/dev/null 2>&1 || continue
-  py_args=()
-  if [ "$candidate" = "py" ]; then
-    py_args=(-3)
-  fi
-  if PYTHONDONTWRITEBYTECODE=1 "$candidate" "${py_args[@]}" \
-      -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' \
-      >/dev/null 2>&1; then
-    PYTHON=("$candidate" "${py_args[@]}")
-    break
-  fi
-done
-
-echo
-echo "Verifying the tax engine (golden test suite) in each installed copy..."
-FAILED=0
-if [ "${#PYTHON[@]}" -eq 0 ]; then
-  echo "  FAIL no Python 3.9+ interpreter found (tried python3, python, py -3)" >&2
-  echo "WARNING: the skill was installed but is unverified. Do not trust it until the self-test passes." >&2
-  exit 1
-fi
-for dest in "${INSTALLED[@]}"; do
-  if PYTHONDONTWRITEBYTECODE=1 "${PYTHON[@]}" "$dest/scripts/test_tax_engine.py" >/dev/null 2>&1; then
-    echo "  OK   $dest"
-  else
-    echo "  FAIL $dest - run: ${PYTHON[*]} $dest/scripts/test_tax_engine.py" >&2
-    FAILED=1
-  fi
-done
-if [ "$FAILED" -ne 0 ]; then
-  echo "WARNING: verification failed (is Python 3.9+ on PATH?). Do not trust the skill until the self-test passes." >&2
-fi
-
 echo
 if [ "$SCOPE" = "project" ]; then
   echo "Done. The skill is local to $BASE - start your CLI from"
@@ -224,4 +228,3 @@ if [ "$SCOPE" = "project" ]; then
 else
   echo "Done. Restart your CLI, then say: \"file my ITR\" (Claude: /itr-wala, Codex: \$itr-wala)"
 fi
-exit "$FAILED"

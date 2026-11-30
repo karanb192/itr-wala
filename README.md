@@ -13,13 +13,15 @@
 ```
 # Review-first (recommended): clone, read it, install the bytes you just read
 git clone https://github.com/karanb192/itr-wala.git
-cd itr-wala && ./install.sh          # macOS / Linux / Git Bash
+cd itr-wala
+# macOS / Linux / Git Bash
+./install.sh
 
-# Windows PowerShell: ExecutionPolicy blocks local scripts by default
-cd itr-wala && powershell -ExecutionPolicy Bypass -File .\install.ps1
+# Windows PowerShell, from the same checkout
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 # Or scope it to just the folder your tax documents live in
-cd ~/tax-2026 && ~/itr-wala/install.sh --here    # PowerShell: .\install.ps1 -Here
+~/itr-wala/install.sh --project ~/tax-2026
 
 # Claude Code plugin (name whichever repo you trust)
 /plugin marketplace add karanb192/itr-wala
@@ -245,7 +247,7 @@ been reviewed and tested. Older saved inputs without a year still mean FY 2025-2
 the agent warns and asks you to confirm. FY 2026-27 return guidance also needs
 the notified forms and utility checked after the year ends.
 
-**Windows, macOS, and Linux are all supported.** On Windows PowerShell use `.\install.ps1`, or use `./install.sh` in Git Bash, WSL, or macOS/Linux.
+Run `.\install.ps1` in Windows PowerShell or PowerShell 7. Use `./install.sh` on macOS or Linux, including WSL.
 
 ## Install options
 
@@ -263,13 +265,13 @@ Clone first, then run `./install.sh` (or `.\install.ps1` on Windows PowerShell) 
 | OpenAI Codex plugin (updates with `codex plugin marketplace upgrade`) | `codex plugin marketplace add https://github.com/karanb192/itr-wala` → `codex plugin add itr-wala@itr-wala` | Same |
 | [skills.sh](https://skills.sh/karanb192/itr-wala) CLI, any supported agent | `npx skills add karanb192/itr-wala` (fetches the default branch head; built-in agent picker) | Same |
 
-**Windows PowerShell.** Fresh Windows installs default to `ExecutionPolicy Restricted`, which refuses to run any local `.ps1` file. Bypass it for one invocation - no permanent policy change:
+**Windows PowerShell.** If your execution policy blocks local scripts, you can allow this installer for one invocation after reviewing the checkout:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 all
 ```
 
-If you will run it more than once, `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, then `.\install.ps1 all` works directly. The PowerShell installer checks for Python 3.9+ **before** copying anything; both installers then run the golden suite in every installed copy and exit non-zero if any check fails.
+Both installers check for Python 3.9+ and run the tax engine tests on each new copy before replacing an existing installation.
 
 **Global or project-local** - the scope flag:
 

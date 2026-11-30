@@ -14,7 +14,7 @@ This is a one-maintainer project. I aim to acknowledge a report within a week. O
 
 ## In scope
 
-- The installer (`install.sh`) fetching, writing or running something other than the files in the checkout or the ref you named.
+- Either installer (`install.sh` or `install.ps1`) fetching, writing or running something other than the files in the checkout or the ref you named.
 - A crafted document or `income.json` that makes a script execute code, write outside its working folder or reach the network.
 - Personal data, such as a PAN, written to logs, test fixtures or any file the tool creates outside your tax folder.
 - A way to make the skill pay, submit or e-verify. Those three steps belong to the taxpayer.

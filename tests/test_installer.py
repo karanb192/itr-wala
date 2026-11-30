@@ -1,0 +1,98 @@
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SHELL = os.environ.get("INSTALLER_SHELL", "powershell" if os.name == "nt" else "/bin/bash")
+IS_BASH = Path(SHELL).stem == "bash"
+SCRIPT = "install.sh" if IS_BASH else "install.ps1"
+SKILL = Path("skills", "itr-wala")
+
+
+class InstallerTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.project = self.root / "tax [2026]"
+        self.project.mkdir()
+        self.env = dict(os.environ, ITR_WALA_NO_FETCH="1", HOME=str(self.root),
+                        USERPROFILE=str(self.root), CODEX_HOME=str(self.root / "custom codex"))
+
+    def install(self, *args, checkout=ROOT, expect_success=True):
+        command = [SHELL]
+        if not IS_BASH:
+            command.extend(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        result = subprocess.run(command + [str(checkout / SCRIPT), *map(str, args)],
+                                cwd=self.project, env=self.env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=120)
+        self.assertEqual(result.returncode == 0, expect_success,
+                         result.stdout.decode(errors="replace"))
+
+    def test_project_install_and_reinstall(self):
+        self.install("--here", "all")
+        installed = self.project / ".claude" / SKILL
+        (installed / "obsolete").touch()
+        self.install("--project", self.project, "all")
+        self.assertFalse((installed / "obsolete").exists())
+        source = ROOT / SKILL
+        for agent in [".claude", ".agents", ".gemini"]:
+            target = self.project / agent / SKILL
+            for path in source.rglob("*"):
+                if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc":
+                    self.assertEqual(path.read_bytes(), (target / path.relative_to(source)).read_bytes())
+            subprocess.run([sys.executable, "-B", str(target / "scripts/test_tax_engine.py")],
+                           check=True)
+        self.assertFalse((self.root / "custom codex").exists())
+
+    def test_global_codex_location(self):
+        self.install("codex")
+        for parent in [self.root / ".agents", self.root / "custom codex"]:
+            self.assertTrue((parent / SKILL / "SKILL.md").is_file())
+        self.assertFalse((self.project / ".agents").exists())
+
+    def test_conflicting_file_survives(self):
+        dest = self.project / ".claude" / SKILL
+        dest.parent.mkdir(parents=True)
+        dest.write_bytes(b"keep")
+        self.install("--here", expect_success=False)
+        self.assertEqual(dest.read_bytes(), b"keep")
+
+    def test_source_visible_through_link_is_preserved(self):
+        checkout = self.root / "checkout"
+        source = checkout / SKILL
+        (source / "scripts").mkdir(parents=True)
+        shutil.copyfile(ROOT / SCRIPT, checkout / SCRIPT)
+        (source / "SKILL.md").write_bytes(b"source")
+        (source / "scripts/test_tax_engine.py").write_text("raise SystemExit(0)")
+        link = self.project / ".agents" / "skills"
+        link.parent.mkdir()
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(source.parent)], check=True)
+        else:
+            link.symlink_to(source.parent, target_is_directory=True)
+        self.install("--here", "codex", checkout=checkout)
+        self.assertEqual((source / "SKILL.md").read_bytes(), b"source")
+
+    def test_failed_self_test_preserves_previous_install(self):
+        checkout = self.root / "checkout"
+        source = checkout / SKILL
+        (source / "scripts").mkdir(parents=True)
+        shutil.copyfile(ROOT / SCRIPT, checkout / SCRIPT)
+        (source / "SKILL.md").write_text("test skill")
+        (source / "scripts/test_tax_engine.py").write_text("raise SystemExit(1)")
+        dest = self.project / ".claude" / SKILL
+        dest.mkdir(parents=True)
+        (dest / "previous").write_bytes(b"keep")
+        self.install("--here", checkout=checkout, expect_success=False)
+        self.assertEqual(list(dest.iterdir()), [dest / "previous"])
+        self.assertEqual((dest / "previous").read_bytes(), b"keep")
+
+
+if __name__ == "__main__":
+    unittest.main()

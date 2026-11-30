@@ -106,6 +106,8 @@ relative to this SKILL.md. Resolve the skill directory once at the start
   workflow. Do not offer historical advance-tax planning as a current payment route.
   Historical engine estimates remain available for explicit retrospective analysis.
 - **Self-test the engine** so the user can trust the math:
+  On Windows, use a working Python 3.9+ command (`python3`, `python`, or
+  `py -3`) wherever the examples below say `python3`.
   `python3 <skill>/scripts/test_tax_engine.py` - expect `OK` from the golden
   test suite. If it fails, stop; the install is broken.
 - Confirm: filing for themselves? resident? age bracket (<60 / 60-79 / 80+)?

@@ -39,7 +39,7 @@ CI validates and computes both bundled example inputs after the suites.
 
 - **Wrong-rate or wrong-interest reports.** Top priority in season. Open an issue with a minimal `income.json` repro and what the figure should be, with the section of the Act.
 - **Portal walkthrough fixes.** `references/portal-walkthrough.md` rots fastest because the e-filing portal changes without notice. Quote the file and line you are correcting.
-- **Coverage gaps.** RSU/ESPP and Schedule FA, the s.112 property indexation option, revised returns, native Windows support. Check the README roadmap before starting something big, and open an issue first for anything that touches the engine.
+- **Coverage gaps.** RSU/ESPP and Schedule FA, the s.112 property indexation option, revised returns. Check the README roadmap before starting something big, and open an issue first for anything that touches the engine.
 - **Next year.** `tax_years.py` owns supported years, dates and legal references;
   `tax_engine.py` shares numerical rates only where the statutes agree. Update
   both, the reference docs and hand-derived tests together. Never silently reuse

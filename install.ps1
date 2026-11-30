@@ -58,9 +58,11 @@ function Get-PythonCommand {
         [pscustomobject]@{ File = "py"; Args = @("-3") }
     )
     foreach ($candidate in $candidates) {
-        if (-not (Get-Command $candidate.File -ErrorAction SilentlyContinue)) {
+        $app = Get-Command $candidate.File -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $app) {
             continue
         }
+        $candidate.File = $app.Source
         $probeArgs = @($candidate.Args) + @(
             "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)"
         )
@@ -98,14 +100,12 @@ while ($i -lt $args.Count) {
         '^(--project|-Project|-project)$' {
             $Scope = "project"
             if ($i + 1 -ge $args.Count) {
-                Write-Error "ERROR: --project needs a directory (e.g. -Project C:\tax-2026)"
-                exit 1
+                throw "--project needs a directory (e.g. -Project C:\tax-2026)."
             }
             $i++
             $projDir = $args[$i]
             if (-not (Test-Path -LiteralPath $projDir -PathType Container)) {
-                Write-Error "ERROR: --project '$projDir' is not a directory."
-                exit 1
+                throw "--project '$projDir' is not a directory."
             }
             $Base = (Resolve-Path -LiteralPath $projDir).Path
         }
@@ -117,9 +117,8 @@ while ($i -lt $args.Count) {
             $Target = $arg
         }
         default {
-            Write-Error "ERROR: unknown argument '$arg'"
             Show-Usage
-            exit 1
+            throw "Unknown argument '$arg'."
         }
     }
     $i++
@@ -149,9 +148,7 @@ if (Test-Path -LiteralPath $localSkillPath) {
     $Src = $scriptDir
     Write-Host "Installing from local checkout: $Src"
 } elseif ($env:ITR_WALA_NO_FETCH -eq "1") {
-    Write-Error "ERROR: ITR_WALA_NO_FETCH=1 and no checkout found beside this script."
-    Write-Error "       Clone the repo and run .\install.ps1 from inside it."
-    exit 1
+    throw "ITR_WALA_NO_FETCH=1. Clone the repo and run .\install.ps1 from the checkout."
 } else {
     $tempGuid = [guid]::NewGuid().ToString("N")
     $Src = Join-Path ([System.IO.Path]::GetTempPath()) "itr-wala-$tempGuid"
@@ -161,6 +158,7 @@ if (Test-Path -LiteralPath $localSkillPath) {
     $fetchRef = if ($Ref) { $Ref } else { "HEAD" }
     Write-Host "Fetching $Repo $(if ($Ref) { "@ $Ref" }) ..."
 
+    $previousPrompt = $env:GIT_TERMINAL_PROMPT
     $env:GIT_TERMINAL_PROMPT = "0"
     try {
         git init --quiet $Src
@@ -175,15 +173,22 @@ if (Test-Path -LiteralPath $localSkillPath) {
         $fetchedCommit = (git -C $Src rev-parse HEAD).Trim()
         Write-Host "  fetched commit $fetchedCommit"
     } catch {
-        Write-Error "ERROR: could not fetch $fetchRef from $Repo - check your network, the URL, and that the ref exists."
         if ($TempCreated -and (Test-Path -LiteralPath $Src)) {
             Remove-Item -LiteralPath $Src -Recurse -Force -ErrorAction SilentlyContinue
         }
-        exit 1
+        throw "Could not fetch $fetchRef from $Repo. $($_.Exception.Message)"
+    } finally {
+        $env:GIT_TERMINAL_PROMPT = $previousPrompt
     }
 }
 
-$Installed = @()
+function Test-InstalledEngine([string]$Path) {
+    $runArgs = @($Python.Args) + @("-B", (Join-Path $Path "scripts\test_tax_engine.py"))
+    # PowerShell 5.1 can treat unittest's stderr output as a terminating error.
+    $ErrorActionPreference = "Continue"
+    & $Python.File @runArgs
+    if ($LASTEXITCODE -ne 0) { throw "Verification failed for $Path." }
+}
 
 function Install-Into {
     param([string]$DestDir)
@@ -197,23 +202,57 @@ function Install-Into {
         New-Item -ItemType Directory -Path $DestDir -Force | Out-Null
     }
 
+    $DestDir = (Resolve-Path -LiteralPath $DestDir).ProviderPath
     $targetPath = Join-Path $DestDir $Skill
     if (Test-Path -LiteralPath $targetPath -PathType Leaf) {
         throw "ERROR: '$targetPath' exists and is a file, not an installed skill directory. Move it aside and rerun."
     }
-    if (Test-Path -LiteralPath $targetPath -PathType Container) {
-        Write-Host "  replacing existing install at $targetPath"
-        Remove-Item -LiteralPath $targetPath -Recurse -Force
+    $srcSkillPath = Join-Path $Src "skills\$Skill"
+    # Resolve junctions and symlinked parents, including .agents/skills in the checkout.
+    $checkPaths = "from pathlib import Path; import sys; s, d = (Path(p).resolve() for p in sys.argv[1:]); print('same' if s == d else 'overlap' if s in d.parents or d in s.parents else 'separate')"
+    $pathArgs = @($Python.Args) + @("-c", $checkPaths, $srcSkillPath, $targetPath)
+    $relation = & $Python.File @pathArgs
+    if ($LASTEXITCODE -ne 0) { throw "Could not resolve installation paths." }
+    if ($relation -eq "same") {
+        Test-InstalledEngine $srcSkillPath
+        Write-Host "  already available from checkout -> $targetPath"
+        return
+    }
+    if ($relation -ne "separate") { throw "Installation would overlap the skill source." }
+    $item = Get-Item -LiteralPath $targetPath -Force -ErrorAction SilentlyContinue
+    if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "'$targetPath' is a link. Move it aside and rerun."
     }
 
-    $srcSkillPath = Join-Path $Src "skills\$Skill"
-    Copy-Item -LiteralPath $srcSkillPath -Destination $targetPath -Recurse -Force
-
-    Get-ChildItem -LiteralPath $targetPath -Recurse -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-    Get-ChildItem -LiteralPath $targetPath -Recurse -File -Filter "*.pyc" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-
-    $script:Installed += $targetPath
-    Write-Host "  installed -> $targetPath"
+    $stage = Join-Path $DestDir (".itr-wala-" + [guid]::NewGuid().ToString("N"))
+    $new = Join-Path $stage "new"
+    $previous = Join-Path $stage "previous"
+    [IO.Directory]::CreateDirectory($stage) | Out-Null
+    try {
+        Copy-Item -LiteralPath $srcSkillPath -Destination $new -Recurse -Force
+        Get-ChildItem -LiteralPath $new -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
+        Get-ChildItem -LiteralPath $new -Recurse -File -Filter "*.pyc" | Remove-Item -Force
+        Test-InstalledEngine $new
+        if ($item) { [IO.Directory]::Move($targetPath, $previous) }
+        try {
+            [IO.Directory]::Move($new, $targetPath)
+        } catch {
+            if ([IO.Directory]::Exists($previous)) { [IO.Directory]::Move($previous, $targetPath) }
+            throw
+        }
+        if ([IO.Directory]::Exists($previous)) {
+            # Python 3.9+ leaves directory junctions inside the old copy alone.
+            $removeArgs = @($Python.Args) + @("-c", "import shutil, sys; shutil.rmtree(sys.argv[1])", $previous)
+            & $Python.File @removeArgs
+            if ($LASTEXITCODE -ne 0) { throw "Could not remove previous install at $previous." }
+        }
+    } finally {
+        # If rollback itself failed, leave the previous copy available for recovery.
+        if (-not [IO.Directory]::Exists($previous)) {
+            Remove-Item -LiteralPath $stage -Recurse -Force
+        }
+    }
+    Write-Host "  OK   $targetPath"
 }
 
 function Install-CodexHome {
@@ -255,43 +294,11 @@ try {
     }
 } catch {
     Write-Host "ERROR: installation failed: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+} finally {
     if ($TempCreated -and (Test-Path -LiteralPath $Src)) {
         Remove-Item -LiteralPath $Src -Recurse -Force -ErrorAction SilentlyContinue
     }
-    exit 1
-}
-
-if ($TempCreated -and (Test-Path -LiteralPath $Src)) {
-    Remove-Item -LiteralPath $Src -Recurse -Force -ErrorAction SilentlyContinue
-}
-
-Write-Host ""
-Write-Host "Verifying the tax engine (golden test suite) in each installed copy..."
-$env:PYTHONDONTWRITEBYTECODE = "1"
-$Failed = 0
-$PythonLabel = (@($Python.File) + @($Python.Args)) -join " "
-
-foreach ($dest in $Installed) {
-    $testScript = Join-Path $dest "scripts\test_tax_engine.py"
-    $runArgs = @($Python.Args) + @($testScript)
-
-    try {
-        & $Python.File @runArgs *>$null
-        $testExit = $LASTEXITCODE
-    } catch {
-        $testExit = 1
-    }
-
-    if ($testExit -eq 0) {
-        Write-Host "  OK   $dest"
-    } else {
-        Write-Host "  FAIL $dest - run: $PythonLabel $testScript" -ForegroundColor Red
-        $Failed = 1
-    }
-}
-
-if ($Failed -ne 0) {
-    Write-Warning "WARNING: verification failed (is Python 3.9+ on PATH?). Do not trust the skill until the self-test passes."
 }
 
 Write-Host ""
@@ -304,4 +311,4 @@ if ($Scope -eq "project") {
     Write-Host "Done. Restart your CLI, then say: `"file my ITR`" (Claude: /itr-wala, Codex: `$itr-wala)"
 }
 
-exit $Failed
+exit 0

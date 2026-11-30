@@ -1,84 +1,26 @@
-# Mixed presumptive income: how s.234C is split
+# Mixed presumptive return interest in 1.3.2
 
-When a return combines eligible 44AD/44ADA presumptive income with salary, rent,
-interest or gains, the engine now applies the quarterly instalment schedule only
-to the non-presumptive tax share. The presumptive share is added to the 15 March
-target. This replaces the earlier taxpayer-wide March interpretation and its
-external-verification flag.
+If you saved a FY 2025-26 return from 1.3.1 or earlier, preserve the input and output and rerun the same income, payment dates and original filing date. Check that the new JSON reports `engine_version` 1.3.2. Reconcile section 234C, final payable/refund and any regime savings with the return form you actually use.
 
-The split is pinned to the behaviour of the official AY 2026-27 calculation
-components. It is still a calculation-component result, not a complete return,
-portal submission or CPC processing result.
+The correction covers regular-age residents with eligible 44AD/44ADA profit plus salary, savings interest or fixed-deposit interest, in either regime. The engine uses the ITR-3 component for this estimate. The standard salary deduction is included. A house-property entry, capital gains, dividends, winnings, family pension, other miscellaneous income, applied Chapter VI-A deductions or section 89 relief takes the return outside this calculation. Those mixed returns retain the provisional statutory March calculation. The JSON and text flag affected results for verification.
 
-## What the engine computes
+For the first three quarters the utility removes presumptive profit from taxable income. It applies the actual annual return's rebate and effective surcharge to the quarterly slab tax, adds cess and subtracts withholding and tax collected at source. March includes all income. The component counts payments through 16 June, 20 September, 15 December and 16 March for this income year. These are historical calculation cutoffs. The payment planner continues to show the statutory March target for eligible presumptive filers in both years, with external verification for mixed income. TY 2026-27 return-utility behaviour remains unverified.
 
-For each regime:
+## Worked examples
 
-1. Recompute annual tax with `business_presumptive_income` set to zero.
-2. Reduce that non-presumptive tax by TDS/TCS, capped at the total assessed tax.
-3. Apply the 15% / 45% / 75% cumulative targets to that non-presumptive balance
-   on 15 June, 15 September and 15 December.
-4. Require 100% of the total assessed tax, including the presumptive share, by
-   15 March.
+All rows use fictional FY 2025-26 returns under the new regime with no withholding. The first two paid ₹3 lakh in March. The third paid ₹20 lakh. The figures are instalment interest only.
 
-A presumptive-only filer still gets one 100% March target. So does a mixed filer
-whose non-presumptive income produces no tax after credits. The engine does not
-model the separate s.234C / s.425 relief for capital gains or dividends received
-during the year.
+| Gross salary | Presumptive profit | Engine 1.3.1 | Engine 1.3.2 / ITR-3 | ITR-4 |
+|---|---:|---:|---:|---:|
+| ₹15 lakh | ₹8 lakh | ₹0 | ₹3,945 | ₹3,949 |
+| ₹12.75 lakh | ₹8 lakh | ₹0 | ₹2,523 | ₹2,527 |
+| ₹15 lakh | ₹45 lakh | ₹0 | ₹4,338 | Outside the form’s income limit |
 
-## Reproduced example
+At ₹12.75 lakh salary the salary-only calculation would receive a rebate. The actual mixed return receives none. In the last row the annual income attracts surcharge even though salary alone would fall below the threshold.
 
-On 20 October 2026, the unmodified ITR-3 and ITR-4 interest-calculation functions
-from the official AY 2026-27 common Mac utility v1.2.5 were executed in an
-isolated JavaScript context. The date and rounding helpers also came from that
-bundle. Explicit fictional intermediate fields supplied the income, regime,
-credits and payment dates. Missing input reads failed the probe.
+The components also distinguish a ₹15 lakh dividend received before 15 June from the same dividend first received just before a full 10 March payment. With ₹8 lakh of 44AD profit, ITR-3 gives ₹4,419 and ₹0 respectively. The engine accepts annual dividend totals, so both cases receive a provisional March calculation and a verification warning. Use the income receipt dates in the official form before filing.
 
-This was a calculation-component test. It did not run the complete native app,
-validate a complete return, submit one, or test CPC processing.
-
-Each row uses the new regime, a regular-age resident individual, no deductions
-beyond the salary standard deduction, and ₹3,00,000 advance tax on 10 March 2026.
-
-| Fictional income | Engine, split schedule | ITR-3 component | ITR-4 component |
-|---|---:|---:|---:|
-| Salary ₹15L gross + 44AD profit ₹8L | ₹3,945 | ₹3,945 | ₹3,949 |
-| Salary ₹15L gross + 44ADA profit ₹8L | ₹3,945 | ₹3,945 | ₹3,949 |
-| Only 44AD profit ₹22.25L | ₹0 | ₹0 | ₹0 |
-| Only salary ₹23L gross | ₹10,788 | ₹10,788 | ₹10,793 |
-
-The mixed rows use total taxable income ₹22,25,000, including salary after
-standard deduction of ₹14,25,000. Both components remove presumptive profit
-from the first three quarters and include it in March. The engine's ₹3,945
-follows the ITR-3 component's floor-to-₹100 bases; ITR-4 rounds ₹4 higher.
-
-The ₹10,788 alternative in [issue 19](https://github.com/karanb192/itr-wala/issues/19)
-applies quarterly timing to the whole liability. It is not the observed
-mixed-income result.
-
-The current official Excel utilities corroborate the split through active
-form-control and macro paths. ITR-3 v1.4 writes `Tax Calculated!R240` to the
-normal-tax return output. ITR-4 v1.2 selects `TaxCalc!P51` for resident
-presumptive income above the net-liability threshold. This Excel evidence is
-static inspection, not a workbook execution.
-
-## Sources and limits
-
-The taxpayer-wide March reading follows
-[s.211(1)(b)](https://www.incometaxindia.gov.in/w/section-211-64) and
-[s.234C(1)(b)](https://www.incometaxindia.gov.in/w/section-234c-37).
-For FY 2026-27, s.403(2), s.408(2) and s.425 of the
-[amended 2025 Act](https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf)
-also refer to current or returned total income. Historical
-[ITR-3 instructions, Annexure 5](https://www.incometax.gov.in/iec/foportal/sites/default/files/2021-05/Instructions_ITR3_AY2021_22.pdf)
-allocate presumptive profit to March and other normal income earlier. The
-implementation follows the observed utility split while retaining the statutory
-cross-check.
-
-The AY 2026-27 component probe does not establish TY 2026-27 utility behaviour,
-CPC processing, or results for every credit, rebate, deduction, loss and
-special-rate mix. Reconcile a filed return with the selected official utility or
-a CA before treating payable/refund and regime savings as final.
+The comparison uses the unmodified ITR-3 and ITR-4 interest functions with fictional intermediate return fields. It does not establish full-return validation or CPC processing. For the taxpayer-level March rule see [section 234C](https://wm.incometaxindia.gov.in/w/section-234c-35) and [sections 408 and 425 of the amended 2025 Act](https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf). [Historical ITR-3 instructions, Annexure 5](https://www.incometax.gov.in/iec/foportal/sites/default/files/2021-05/Instructions_ITR3_AY2021_22.pdf) describe allocating presumptive profit to March.
 
 ## Sources and reproduction identifiers
 

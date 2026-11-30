@@ -633,39 +633,60 @@ def _months_between(d1, d2):
     return max(months, 1)
 
 
-def _non_presumptive_tax(inp, regime_key):
-    """Annual tax on income other than eligible 44AD/44ADA presumptive income."""
-    if _pos((inp.get("income") or {}).get("business_presumptive_income")) <= 0:
-        return 0.0
-    without_business = dict(inp)
-    income = dict(inp.get("income") or {})
-    income["business_presumptive_income"] = 0
-    without_business["income"] = income
-    return compute_regime(without_business, regime_key)["tax"]["total_tax_liability"]
-
-
-def _instalment_targets(inp, rules, regime_key, assessed_tax, credits):
-    """Cumulative targets for an eligible presumptive filer, or None.
-
-    Official AY 2026-27 utility components put only the non-presumptive tax
-    share into the June/September/December checkpoints and add the
-    presumptive share at 100% in March. With no taxable non-presumptive
-    income, the whole liability is correctly a single March target.
-    """
-    if not single_presumptive_instalment(inp):
+def _ay2026_27_mixed_interest(comp, inp, credits, payments, filing):
+    """ITR-3 v1.2.5 component estimate for salary/ordinary interest plus 44AD/44ADA."""
+    heads = comp["heads"]
+    other = heads["other_sources"]
+    if (inp.get("financial_year", "2025-26") != "2025-26"
+            or inp.get("age_category", "regular") != "regular"
+            or not (heads["salary"].get("net", 0) or other["fd_interest"] or other["savings_interest"])
+            or heads["house_property"]["properties"] or any(heads["capital_gains"].values())
+            or any(other[k] for k in ("dividends", "winnings", "family_pension", "other"))
+            or comp["deductions_total"] or comp["tax"]["relief_89"]):
         return None
-    non_presumptive = min(
-        assessed_tax, _pos(_non_presumptive_tax(inp, regime_key) - credits))
-    if non_presumptive <= 0:
-        return [(due, pct, months, safe, assessed_tax, assessed_tax)
-                for due, pct, months, safe in advance_schedule(rules, True)]
-    return [(due, pct, months, safe,
-             assessed_tax if pct >= 1 else pct * non_presumptive,
-             non_presumptive)
-            for due, pct, months, safe in advance_schedule(rules, False)]
+
+    tax = comp["tax"]
+    slabs = (NEW_REGIME["slabs"] if comp["regime"] == "new"
+             else OLD_REGIME["slabs_by_age"]["regular"])
+    # The utility uses the actual return's rebate and surcharge ratio in every
+    # quarter. Recomputing a salary-only return can create a spurious rebate.
+    surcharge = tax["surcharge"] - tax["surcharge_marginal_relief"]
+    ratio = surcharge / tax["tax_after_rebate"] if tax["tax_after_rebate"] else 0
+    rebate = tax["rebate_87a"] + tax["marginal_relief_87a"]
+
+    def rupees(amount):
+        return int(round(amount, 8) + 0.5)
+
+    def balance(income):
+        before_cess = _pos(slab_tax(income, slabs) * (1 + ratio) - rebate)
+        return _pos(rupees(before_cess * (1 + CESS_RATE)) - credits)
+
+    early = balance(_pos(comp["total_income"] - heads["business_presumptive"]))
+    full = balance(comp["total_income"])
+    # NetTaxLiability is the return's whole-rupee field before final rounding
+    # to tens. Using total_tax_liability moves some filers across 10,000.
+    annual = rupees((tax["tax_after_rebate"] + surcharge) * (1 + CESS_RATE))
+    if annual - credits < ADVANCE_TAX_MIN:
+        return 0, False
+    # These inclusive payment cutoffs belong to the pinned return component.
+    # The prospective statutory payment calendar lives in tax_years.py.
+    checkpoints = ((date(2025, 6, 16), early, 15, 12, 3),
+                   (date(2025, 9, 20), early, 45, 36, 3),
+                   (date(2025, 12, 15), early, 75, None, 3),
+                   (date(2026, 3, 16), full, 100, None, 1))
+    interest = 0
+    for cutoff, base, percent, safe_percent, months in checkpoints:
+        if cutoff > filing:
+            continue
+        paid = sum(_pos(p.get("amount")) for p in payments if _parse_date(p["date"]) <= cutoff)
+        if safe_percent is not None and paid >= rupees(base * safe_percent / 100):
+            continue
+        shortfall = _pos(rupees(base * percent / 100) - paid)
+        interest += _floor100(shortfall) // 100 * months
+    return interest, True
 
 
-def compute_interest_and_fee(comp, inp, today=None, regime_key=None):
+def compute_interest_and_fee(comp, inp, today=None):
     """234A/B/C + 234F. Simplified but deterministic; documented assumptions."""
     taxes = inp.get("taxes_paid") or {}
     rules = year_rules(inp)
@@ -774,32 +795,29 @@ def compute_interest_and_fee(comp, inp, today=None, regime_key=None):
                 interest += _floor100(outstanding) * 0.01 * max(0, m - cum)
             out["234B"] = int(interest)
 
-        # 234C: cumulative 15/45/75/100% by Jun 15 / Sep 15 / Dec 15 / Mar 15.
-        # Eligible presumptive income is due in March; mixed income keeps the
-        # quarterly schedule for its non-presumptive tax share.
-        presumptive = single_presumptive_instalment(inp)
-        targets = _instalment_targets(
-            inp, rules, regime_key or comp.get("regime"), assessed_tax, tds)
-        if targets is None:
-            targets = [(due, pct, months, safe, pct * assessed_tax, assessed_tax)
-                       for due, pct, months, safe in advance_schedule(rules, False)]
+    presumptive = single_presumptive_instalment(inp)
+    component = (_ay2026_27_mixed_interest(comp, inp, tds, advance_list, filing)
+                 if presumptive else None)
+    if component is not None:
+        out["234C"], liable = component
+        if liable:
+            out["234C_method"] = "ay2026_27_itr3_component"
+            out["assumptions"].append("AY 2026-27 ITR-3 component estimate: quarterly interest "
+                                      "on ordinary income, with presumptive profit included in March.")
+    elif assessed_tax >= ADVANCE_TAX_MIN and not senior_exempt:
+        checkpoints = advance_schedule(rules, presumptive)
         if presumptive:
-            if len(targets) > 1:
-                out["assumptions"].append(
-                    "Mixed presumptive and other income: 15/45/75% targets apply only "
-                    "to the non-presumptive tax share; the presumptive share is due "
-                    f"by 15 Mar ({section(inp, 'deferment_interest')}).")
-            else:
-                out["assumptions"].append("Eligible presumptive income: single 100% advance-tax "
-                                          f"installment by 15 Mar ({section(inp, 'deferment_interest')}).")
+            out["assumptions"].append("Eligible presumptive income: single 100% advance-tax "
+                                      f"installment by 15 Mar ({section(inp, 'deferment_interest')}).")
         paid_by = lambda d: sum(_pos(a.get("amount")) for a in advance_list
                                 if (_parse_date(a.get("date")) or filing) <= d)
         total_234c = 0.0
-        for cp_date, pct, months, safe_pct, required, safe_base in targets:
+        for cp_date, pct, months, safe_pct in checkpoints:
             if cp_date > filing:
                 continue  # installment not yet due on the computation date
+            required = pct * assessed_tax
             paid = paid_by(cp_date)
-            if safe_pct is not None and paid >= safe_pct * safe_base:
+            if safe_pct is not None and paid >= safe_pct * assessed_tax:
                 continue  # safe harbour: 12%/36% paid by Q1/Q2
             if paid < required:
                 total_234c += _floor100(required - paid) * 0.01 * months
@@ -850,7 +868,7 @@ def compute(inp, today=None):
     result: dict = {"fy": rules["fy"], "ay": rules["ay"],
                    "tax_year": rules["tax_year"], "act": rules["act"],
                    "purpose": purpose, "sections": rules["sections"].copy(),
-                   "engine_version": "1.3.1"}
+                   "engine_version": "1.3.2"}
     regimes = ("new", "old") if want == "both" else (want,)
     for rk in regimes:
         comp = compute_regime(inp, rk)
@@ -870,10 +888,38 @@ def compute(inp, today=None):
                                     f"business_regime confirms {business_regime} is in force.")
         if checks:
             comp["input_verification_required"] = checks
+        heads = comp["heads"]
+        mixed_presumptive = single_presumptive_instalment(inp) and any(
+            value > 0 for value in
+            [heads["salary"].get("net", 0), heads["other_sources"]["total"],
+             heads["other_sources"]["winnings"]]
+            + [p["income"] for p in heads["house_property"]["properties"]]
+            + list(heads["capital_gains"].values()))
         if purpose == "advance_tax":
-            comp["advance_tax"] = compute_advance_plan(comp, inp, rules, rk)
+            comp["advance_tax"] = compute_advance_plan(comp, inp, rules)
         else:
-            comp["interest_and_fees"] = compute_interest_and_fee(comp, inp, today, rk)
+            comp["interest_and_fees"] = compute_interest_and_fee(comp, inp, today)
+        credits = (inp.get("expected_tax_credits", inp.get("taxes_paid") or {})
+                   if purpose == "advance_tax" else inp.get("taxes_paid") or {})
+        net_advance = comp["tax"]["total_tax_liability"] - _pos(credits.get("tds")) - _pos(credits.get("tcs"))
+        if mixed_presumptive and (net_advance >= ADVANCE_TAX_MIN
+                                  or comp.get("interest_and_fees", {}).get("234C_method")):
+            evidence = ("AY 2026-27 official utility calculation components charge early-quarter "
+                        "interest on other income."
+                        if rules["fy"] == "2025-26" else
+                        "Prior-year official utility calculation components split other income "
+                        "into early quarters. TY 2026-27 utility treatment is unverified.")
+            action = ("Confirm payment timing with a CA before relying on the March-only target."
+                      if purpose == "advance_tax" else
+                      "Reconcile instalment interest with the selected official return utility "
+                      "or a CA before using the final payable/refund or regime savings.")
+            message = (f"Mixed presumptive and other income: {section(inp, 'deferment_interest')} "
+                       f"is provisional. {evidence} {action}")
+            comp["warnings"].append(message)
+            review = result.setdefault("verification_required", {
+                "reason": "mixed_presumptive_income", "regimes": [], "message": message,
+                "evidence": "https://github.com/karanb192/itr-wala/issues/19"})
+            review["regimes"].append(rk)
         if business and not single_presumptive_instalment(inp):
             comp["warnings"].append("Presumptive section not supplied: using quarterly advance-tax "
                                     "instalments. Confirm eligibility and set presumptive_section "
@@ -913,13 +959,14 @@ def compute(inp, today=None):
             "recommended_regime": better,
             "savings": abs(n - o),
             "eligibility_locked": bool(business_regime or belated_lock),
-            "conditional": any(result[rk].get("input_verification_required") for rk in regimes),
+            "conditional": bool(result.get("verification_required")) or any(
+                result[rk].get("input_verification_required") for rk in regimes),
             "note": note,
         }
     return result
 
 
-def compute_advance_plan(comp, inp, rules, regime_key=None):
+def compute_advance_plan(comp, inp, rules):
     as_of = date.fromisoformat(inp["as_of_date"])
     taxes = inp.get("taxes_paid") or {}
     expected = inp.get("expected_tax_credits", taxes)
@@ -942,13 +989,9 @@ def compute_advance_plan(comp, inp, rules, regime_key=None):
     paid = sum(a for _, a in payments)
     schedule = []
     if liable:
-        targets = _instalment_targets(
-            inp, rules, regime_key or comp.get("regime"), net, credits)
-        if targets is None:
-            targets = [(due, pct, months, safe, pct * net, net)
-                       for due, pct, months, safe in advance_schedule(rules, False)]
-        for deadline, pct, _, _, required, _ in targets:
-            target = _r10(required)
+        for deadline, pct, _, _ in advance_schedule(
+                rules, single_presumptive_instalment(inp)):
+            target = _r10(net * pct)
             paid_by = sum(a for d, a in payments if d <= deadline)
             schedule.append({"due_date": deadline.isoformat(),
                              "cumulative_percent": int(pct * 100),
@@ -969,10 +1012,6 @@ def compute_advance_plan(comp, inp, rules, regime_key=None):
                    "Expected TDS/TCS covers the full income year, not only credits seen today.",
                    "Payment targets exclude interest. Historical instalment interest is not "
                    "certified by this plan; capital-gain/dividend timing can affect it."]
-    if single_presumptive_instalment(inp) and len(schedule) > 1:
-        assumptions.append("Mixed presumptive and other income: early instalments apply only "
-                           "to the non-presumptive tax share; the presumptive share is "
-                           "included in the 15 March target.")
     if "expected_tax_credits" not in inp:
         assumptions.append("No expected_tax_credits supplied: using only recorded TDS/TCS. "
                            "This can overstate advance tax if further withholding is expected.")
@@ -1012,6 +1051,11 @@ def render_table(result):
     add(result["act"])
     if result["purpose"] == "advance_tax":
         add("ADVANCE-TAX ESTIMATE - not a return or refund calculation")
+    review = result.get("verification_required")
+    if review:
+        add("VERIFICATION REQUIRED (" + ", ".join(review["regimes"]).upper() + ")")
+        add(review["message"])
+        add(review["evidence"])
     add("=" * 64)
     for rk in ("new", "old"):
         if rk not in result:
@@ -1093,6 +1137,8 @@ def render_table(result):
         add("\nChoose ONE payment plan after confirming the regime you can legally use.")
         add("A cheaper comparison does not establish eligibility to switch regimes.")
     warn = set(result.get("new", {}).get("warnings", []) + result.get("old", {}).get("warnings", []))
+    if review:
+        warn.discard(review["message"])
     if warn:
         add("\nNotes:")
         for w in sorted(warn):

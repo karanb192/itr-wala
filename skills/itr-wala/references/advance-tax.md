@@ -59,7 +59,7 @@ total income exceeds ₹12 lakh. Recompute a user-approved scenario before the s
 do not predict gains. See [the rebate correction](../../../docs/rebate-correction.md).
 
 Standard cumulative targets are 15%, 45%, 75%, 100% by 15 June, 15 September,
-15 December and 15 March. The engine interprets the eligible presumptive rule as
+15 December and 15 March. The payment planner interprets the eligible presumptive rule as
 one 100% March instalment, including other income (old s.211(1)(b)/234C(1)(b),
 new s.408(2)). Mixed-income results require the verification described next.
 Resident seniors without business/professional income are exempt under s.403(3)
@@ -72,8 +72,7 @@ Sources: [old advance-tax guidance](https://incometaxindia.gov.in/Tutorials/31.%
 
 ### Mixed-income verification
 
-AY 2026-27 official utility calculation components split other income into the
-early quarters. That differs from the engine's taxpayer-wide March interpretation.
+For FY 2025-26 returns with eligible presumptive profit and salary or ordinary interest, the engine estimates instalment interest using the ITR-3 calculation component. Other mixed returns retain the provisional March calculation.
 The inspected ITR-3 and ITR-4 calculations also differ in rounding.
 See the [reproduction and limits](../../../docs/mixed-presumptive-interest.md).
 

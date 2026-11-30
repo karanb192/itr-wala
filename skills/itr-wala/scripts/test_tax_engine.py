@@ -177,16 +177,84 @@ class TestMixedPresumptiveVerification(unittest.TestCase):
                             if fy == "2026-27":
                                 self.assertIn("TY 2026-27 utility treatment is unverified", review["message"])
 
-    def test_issue_probe_and_historical_replay_keep_arithmetic(self):
+    def test_issue_probe_and_historical_replay(self):
         inp = {"regime": "new", "filing_date": "2026-07-31",
                "income": {"salary": {"gross": 1_500_000},
                           "business_presumptive_income": 800_000, "presumptive_section": "44AD"},
                "taxes_paid": {"advance_tax": [{"date": "2026-03-10", "amount": 300_000}]}}
         r = compute(inp)
-        self.assertEqual(r["new"]["interest_and_fees"]["234C"], 0)
+        self.assertEqual(r["new"]["interest_and_fees"]["234C"], 3945)
         self.assertEqual(r["verification_required"]["regimes"], ["new"])
         self.assertEqual(r, compute(inp, today=date(2035, 10, 20)))
         self.assertEqual(r["new"]["tax"]["total_tax_liability"], 266_500)
+
+    def test_itr3_mixed_return_with_annual_rebate_surcharge_and_credits(self):
+        # AY 2026-27 common utility v1.2.5, ITR-3. At 12.75L salary the
+        # non-business taxable income is 12L, but the full return has no rebate.
+        # 62,400 × 15/45/75%, each shortfall floored to 100 × 3%, gives 2,523.
+        for regime, salary, profit, tds, june, expected in [
+            ("new", 1_275_000, 800_000, 0, 0, 2523),
+            ("new", 1_275_000, 800_000, 0, 30_000, 504),
+            ("new", 1_500_000, 4_500_000, 0, 0, 4338),
+            ("new", 1_500_000, 800_000, 50_000, 0, 1920),
+            ("old", 1_500_000, 800_000, 0, 0, 10422),
+            ("old", 1_500_000, 800_000, 50_000, 0, 8397),
+        ]:
+            for label in ("44AD", "44ADA"):
+                with self.subTest(regime=regime, salary=salary, profit=profit, tds=tds, june=june, label=label):
+                    payments = [{"date": "2026-03-10", "amount": 2_000_000}]
+                    if june:
+                        payments.append({"date": "2025-06-10", "amount": june})
+                    inp = {"regime": regime, "business_regime": regime, "filing_date": "2026-07-31",
+                           "income": {"salary": {"gross": salary}, "business_presumptive_income": profit,
+                                      "presumptive_section": label},
+                           "taxes_paid": {"tds": tds, "advance_tax": payments}}
+                    r = compute(inp)
+                    self.assertEqual(r[regime]["interest_and_fees"]["234C"], expected)
+                    self.assertEqual(r["verification_required"]["regimes"], [regime])
+
+    def test_itr3_component_payment_cutoffs_and_liability_threshold(self):
+        for salary, tds, payment_day, amount, march, expected in (
+                (1_500_000, 0, "2025-06-16", 97_500, 300_000, 0),
+                (1_500_000, 0, "2025-06-17", 97_500, 300_000, 438),
+                (1_500_000, 0, "2025-09-20", 97_500, 300_000, 438),
+                (1_500_000, 0, "2025-09-21", 97_500, 300_000, 1752),
+                (987_650, 138_231, "2025-06-10", 3562, 0, 64)):
+            with self.subTest(salary=salary, payment_day=payment_day):
+                payments = [{"date": payment_day, "amount": amount}]
+                if march:
+                    payments.append({"date": "2026-03-10", "amount": march})
+                inp = {"regime": "new", "filing_date": "2026-07-31",
+                       "income": {"salary": {"gross": salary}, "business_presumptive_income": 800_000,
+                                  "presumptive_section": "44AD"},
+                       "taxes_paid": {"advance_tax": payments, "tds": tds}}
+                result = compute(inp)
+                self.assertEqual(result["new"]["interest_and_fees"]["234C"], expected)
+                self.assertIn("new", result["verification_required"]["regimes"])
+
+    def test_timed_income_cannot_inherit_salary_only_split(self):
+        inp = {"income": {"business_presumptive_income": 800_000, "presumptive_section": "44AD",
+                          "other_sources": {"dividends": 1_500_000}},
+               "business_regime": "new", "filing_date": "2026-07-31",
+               "taxes_paid": {"advance_tax": [{"date": "2026-03-10", "amount": 600_000}]}}
+        r = compute(inp)
+        self.assertEqual(r["new"]["interest_and_fees"]["234C"], 0)
+        self.assertEqual(r["verification_required"]["regimes"], ["new", "old"])
+        self.assertTrue(r["comparison"]["conditional"])
+
+    def test_split_does_not_change_the_next_year_or_payment_advice(self):
+        income = {"salary": {"gross": 1_500_000}, "business_presumptive_income": 800_000,
+                  "presumptive_section": "44ADA"}
+        for fy, year in (("2025-26", 2025), ("2026-27", 2026)):
+            r = compute({"financial_year": fy, "purpose": "advance_tax", "regime": "new",
+                         "as_of_date": f"{year}-06-01", "expected_tax_credits": {}, "income": income})
+            self.assertEqual(r["new"]["advance_tax"]["next_payment"],
+                             {"kind": "instalment", "amount": 266500, "due_date": f"{year + 1}-03-15"})
+            self.assertIn("verification_required", r)
+        r = compute({"financial_year": "2026-27", "income": income, "filing_date": "2027-07-31",
+                     "taxes_paid": {"advance_tax": [{"date": "2027-03-10", "amount": 300_000}]}})
+        self.assertEqual(r["new"]["interest_and_fees"]["234C"], 0)
+        self.assertIn("TY 2026-27 utility treatment is unverified", r["verification_required"]["message"])
 
     def test_no_warning_for_unaffected_inputs_or_credit_covered_liability(self):
         for fy, year in (("2025-26", 2025), ("2026-27", 2026)):

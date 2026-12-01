@@ -271,6 +271,8 @@ Clone first, then run `./install.sh` (or `.\install.ps1` on Windows PowerShell) 
 powershell -ExecutionPolicy Bypass -File .\install.ps1 all
 ```
 
+If Windows PowerShell 5.1 reports an ambiguous working directory, pass the project explicitly, for example `.\install.ps1 -Project 'C:\tax [2026]' all`.
+
 Both installers check for Python 3.9+ and run the tax engine tests on each new copy before replacing an existing installation.
 An upgrade replaces the installed skill directory, including local edits. Keep customizations in your source checkout. If a nonempty destination is missing `SKILL.md` or `scripts/tax_engine.py`, the installer stops so you can inspect it.
 

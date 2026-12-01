@@ -70,6 +70,18 @@ class InstallerTest(unittest.TestCase):
                        cwd=self.root, env=env, check=True, timeout=120)
         self.assertTrue((self.project / ".claude" / SKILL / "SKILL.md").is_file())
 
+    @unittest.skipIf(IS_BASH, "PowerShell command-line invocation")
+    def test_command_from_bracketed_directory(self):
+        env = dict(self.env, TEST_INSTALLER=str(ROOT / SCRIPT))
+        result = subprocess.run([SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                                 "& $env:TEST_INSTALLER -Here; exit $LASTEXITCODE"],
+                                cwd=self.project, env=env, capture_output=True, timeout=120)
+        if result.returncode == 0:
+            self.assertTrue((self.project / ".claude" / SKILL / "SKILL.md").is_file())
+        else:
+            self.assertIn(b"Use -Project with an absolute path", result.stderr)
+            self.assertFalse((self.project / ".claude").exists())
+
     def test_conflicting_file_survives(self):
         dest = self.project / ".claude" / SKILL
         dest.parent.mkdir(parents=True)

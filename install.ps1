@@ -90,6 +90,20 @@ function Show-Usage {
     Write-Host "  default               install into `$HOME (global, all projects)"
 }
 
+function Assert-ProjectLocation {
+    if ($PSVersionTable.PSEdition -ne "Desktop") { return }
+    $inherited = [Environment]::CurrentDirectory
+    $location = (Get-Location).ProviderPath
+    if ($location -eq $inherited -or -not [WildcardPattern]::ContainsWildcardCharacters($inherited)) { return }
+    # A 5.1 host can start -Command in PSHOME or a wildcard match. The script
+    # cannot distinguish that fallback from a caller's deliberate Set-Location.
+    try { $matched = $location -like $inherited }
+    catch [System.Management.Automation.WildcardPatternException] { $matched = $false }
+    if ($location -eq $PSHOME -or $matched) {
+        throw "Ambiguous PowerShell working directory. Use -Project with an absolute path."
+    }
+}
+
 $Scope = "global"
 $Base = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
 $Target = ""
@@ -101,6 +115,7 @@ while ($i -lt $args.Count) {
     $arg = $args[$i]
     switch -Regex ($arg) {
         '^(--here|-Here|-here)$' {
+            Assert-ProjectLocation
             $Scope = "project"
             $Base = (Get-Location).Path
         }
@@ -111,6 +126,7 @@ while ($i -lt $args.Count) {
             }
             $i++
             $projDir = $args[$i]
+            if (-not [IO.Path]::IsPathRooted($projDir)) { Assert-ProjectLocation }
             $provider = $null
             $drive = $null
             $Base = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
@@ -262,8 +278,10 @@ function Install-Into {
         if ([IO.Directory]::Exists($previous)) {
             # Python 3.9+ leaves directory junctions inside the old copy alone.
             $removeArgs = @($Python.Args) + @("-c", "import shutil, sys; shutil.rmtree(sys.argv[1])", $previous)
-            & $Python.File @removeArgs
-            if ($LASTEXITCODE -ne 0) { Write-Warning "Verified install is in place. Could not clean up $previous." }
+            try { & $Python.File @removeArgs } catch { Write-Warning $_ }
+            if ([IO.Directory]::Exists($previous)) {
+                Write-Warning "Verified install is in place. Could not clean up $previous."
+            }
         }
     } finally {
         # If rollback itself failed, leave the previous copy available for recovery.

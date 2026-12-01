@@ -8,7 +8,7 @@ Thanks for wanting to make Indian tax filing less painful. Contributions of ever
 2. **Every rupee change ships with a test.** If your PR changes any computed figure, add a golden test to `test_tax_engine.py` with the expected value derived by hand from the statute, and cite the section plus a source link in the PR description. The test comes from the law, never from the engine's own output.
 3. **The LLM never does arithmetic.** Everything in `SKILL.md` and `references/` must keep computation inside the scripts. If you find prose that invites the model to calculate anything itself, that is a bug worth an issue on its own.
 4. **No real tax data, anywhere.** No real PAN, Aadhaar, names, or figures from an actual return in issues, PRs, or test fixtures. Start from `skills/itr-wala/assets/example-income.json` and change only what you need. The validator rejects PAN-shaped and Aadhaar-shaped strings by design; do not work around it.
-5. **The installer defaults to its own repo.** `DEFAULT_REPO` in `install.sh` must name the repository the script lives in - every copy points it at itself. An installer defaulting to a repo its operator does not control means every install silently re-trusts code nobody reviewed, which defeats the point of a tool this auditable. Its *value* is the one line that legitimately differs between any two copies of this project; everything else (`ITR_WALA_REF`, `ITR_WALA_NO_FETCH`, `ITR_WALA_REPO`, the scope flags) must stay generic, so the mechanism merges cleanly in any direction. Resist adding knobs that only make sense downstream of somewhere - "install the *other* repo's version" is already `ITR_WALA_REPO=<url>`.
+5. **The installer defaults to its own repo.** `DEFAULT_REPO` in `install.sh` and `install.ps1` must name the repository the script lives in - every copy points it at itself. An installer defaulting to a repo its operator does not control means every install silently re-trusts code nobody reviewed, which defeats the point of a tool this auditable. Its *value* is the one line that legitimately differs between any two copies of this project; everything else (`ITR_WALA_REF`, `ITR_WALA_NO_FETCH`, `ITR_WALA_REPO`, the scope flags) must stay generic, so the mechanism merges cleanly in any direction. Resist adding knobs that only make sense downstream of somewhere - "install the *other* repo's version" is already `ITR_WALA_REPO=<url>`.
 
 ## Running the tests
 
@@ -34,12 +34,14 @@ Its ninth invariant derives advance-tax targets and payments from input fields.
 It also probes rejection of presumptive labels without income. The validator suite
 runs a CLI case with a mocked 5 January 2027 clock; production has no clock override.
 CI validates and computes both bundled example inputs after the suites.
+Run `python3 tests/test_installer.py -v` to exercise installation and upgrades.
+The installer matrix uses Windows PowerShell 5.1, PowerShell 7, Git Bash on Windows and macOS Bash.
 
 ## What help is most wanted
 
 - **Wrong-rate or wrong-interest reports.** Top priority in season. Open an issue with a minimal `income.json` repro and what the figure should be, with the section of the Act.
 - **Portal walkthrough fixes.** `references/portal-walkthrough.md` rots fastest because the e-filing portal changes without notice. Quote the file and line you are correcting.
-- **Coverage gaps.** RSU/ESPP and Schedule FA, the s.112 property indexation option, revised returns, native Windows support. Check the README roadmap before starting something big, and open an issue first for anything that touches the engine.
+- **Coverage gaps.** RSU/ESPP and Schedule FA, the s.112 property indexation option, revised returns. Check the README roadmap before starting something big, and open an issue first for anything that touches the engine.
 - **Next year.** `tax_years.py` owns supported years, dates and legal references;
   `tax_engine.py` shares numerical rates only where the statutes agree. Update
   both, the reference docs and hand-derived tests together. Never silently reuse

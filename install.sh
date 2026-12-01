@@ -26,8 +26,9 @@
 #   /plugin marketplace add karanb192/itr-wala
 #   /plugin install itr-wala@itr-wala
 #
-# macOS and Linux. Windows: use WSL, or copy skills/itr-wala into
-# %USERPROFILE%\.claude\skills manually.
+# macOS, Linux, and Windows (Git Bash / WSL). PowerShell on Windows: use
+# .\install.ps1. If ExecutionPolicy blocks it, bypass it for one invocation:
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 set -euo pipefail
 
@@ -86,6 +87,23 @@ while [ $# -gt 0 ]; do
 done
 TARGET="${TARGET:-claude}"
 
+# Keep the executable in the array too: stock macOS Bash rejects expansion of
+# an empty argument array under nounset.
+PYTHON=()
+for candidate in python3 python py; do
+  command -v "$candidate" >/dev/null 2>&1 || continue
+  command_args=("$candidate")
+  if [ "$candidate" = py ]; then command_args+=(-3); fi
+  if "${command_args[@]}" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    PYTHON=("${command_args[@]}")
+    break
+  fi
+done
+if [ "${#PYTHON[@]}" -eq 0 ]; then
+  echo "ERROR: Python 3.9+ is required (tried python3, python, py -3)." >&2
+  exit 1
+fi
+
 # init+fetch rather than clone: resolves a tag, branch OR commit SHA through
 # one path, so ITR_WALA_REF can pin an exact reviewed commit. Every step gates
 # the next explicitly - `set -e` does NOT apply inside a command on the left of
@@ -117,19 +135,69 @@ else
   echo "  fetched commit $(git -C "$SRC" rev-parse HEAD)"
 fi
 
-INSTALLED=()
-install_into() {
-  mkdir -p "$1"
-  if [ -e "$1/$SKILL" ]; then
-    echo "  replacing existing install at $1/$SKILL"
-    rm -rf "${1:?}/$SKILL"
-  fi
-  cp -R "$SRC/skills/$SKILL" "$1/$SKILL"
-  find "$1/$SKILL" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
-  find "$1/$SKILL" -name '*.pyc' -delete 2>/dev/null || true
-  INSTALLED+=("$1/$SKILL")
-  echo "  installed -> $1/$SKILL"
+move_directory() {
+  # mv can silently nest one install inside another when two installers race.
+  "${PYTHON[@]}" -c 'import os, sys; os.rename(*sys.argv[1:])' "$1" "$2"
 }
+
+install_into() (
+  local target="$1/$SKILL" source="$SRC/skills/$SKILL" parent stage entry
+  # Refuse to delete somebody else's file that happens to sit where a skills
+  # directory (or the installed skill) belongs.
+  if [ -e "$1" ] && [ ! -d "$1" ]; then
+    echo "ERROR: '$1' exists and is not a directory. Move it aside and rerun." >&2
+    return 1
+  fi
+  mkdir -p "$1"
+  parent="$(cd "$1" && pwd -P)"
+  source="$(cd "$source" && pwd -P)"
+  if [ "$source" -ef "$target" ]; then
+    cd "$source"
+    PYTHONDONTWRITEBYTECODE=1 "${PYTHON[@]}" scripts/test_tax_engine.py
+    echo "  already available from checkout -> $target"
+    return
+  fi
+  case "$parent/" in "$source/"*) echo "ERROR: destination is inside the skill source." >&2; return 1 ;; esac
+  case "$source/" in "$parent/$SKILL/"*) echo "ERROR: destination contains the skill source." >&2; return 1 ;; esac
+  if [ -L "$target" ]; then
+    echo "ERROR: '$target' is a symbolic link. Move it aside and rerun." >&2
+    return 1
+  fi
+  if [ -e "$1/$SKILL" ] && [ ! -d "$1/$SKILL" ]; then
+    echo "ERROR: '$1/$SKILL' exists and is a file, not an installed skill directory. Move it aside and rerun." >&2
+    return 1
+  fi
+  if [ -d "$target" ] && { [ ! -f "$target/SKILL.md" ] || [ ! -f "$target/scripts/tax_engine.py" ]; }; then
+    entry="$(find "$target" -mindepth 1 -maxdepth 1 -print -quit)"
+    if [ -n "$entry" ]; then
+      echo "ERROR: '$target' contains files from an unrecognized installation. Move it aside and rerun." >&2
+      return 1
+    fi
+  fi
+  # Native Windows Python cannot resolve Git Bash mount points such as /tmp.
+  # Give it relative paths from the destination directory for verification and renames.
+  cd "$parent"
+  stage="$(mktemp -d .itr-wala.XXXXXXXX)"
+  if ! cp -R "$source" "$stage/new" ||
+     ! PYTHONDONTWRITEBYTECODE=1 "${PYTHON[@]}" "$stage/new/scripts/test_tax_engine.py"; then
+    rm -rf "$stage"
+    echo "ERROR: could not copy or verify $target" >&2
+    return 1
+  fi
+  find "$stage/new" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+  find "$stage/new" -name '*.pyc' -delete 2>/dev/null || true
+  if [ -d "$SKILL" ]; then move_directory "$SKILL" "$stage/previous"; fi
+  if ! move_directory "$stage/new" "$SKILL"; then
+    if [ -d "$stage/previous" ] && ! move_directory "$stage/previous" "$SKILL"; then
+      echo "ERROR: rollback failed. The previous installation is at $parent/$stage/previous" >&2
+      return 1
+    fi
+    rm -rf "$stage"
+    return 1
+  fi
+  rm -rf "$stage" || echo "WARNING: verified install is in place. Could not clean up $parent/$stage" >&2
+  echo "  OK   $target"
+)
 
 install_codex_home() {
   # ~/.codex/skills is the original, global-only Codex location. A
@@ -166,21 +234,6 @@ case "$TARGET" in
 esac
 
 echo
-echo "Verifying the tax engine (golden test suite) in each installed copy..."
-FAILED=0
-for dest in "${INSTALLED[@]}"; do
-  if PYTHONDONTWRITEBYTECODE=1 python3 "$dest/scripts/test_tax_engine.py" >/dev/null 2>&1; then
-    echo "  OK   $dest"
-  else
-    echo "  FAIL $dest - run: python3 $dest/scripts/test_tax_engine.py" >&2
-    FAILED=1
-  fi
-done
-if [ "$FAILED" -ne 0 ]; then
-  echo "WARNING: verification failed (is python3 3.9+ on PATH?). Do not trust the skill until the self-test passes." >&2
-fi
-
-echo
 if [ "$SCOPE" = "project" ]; then
   echo "Done. The skill is local to $BASE - start your CLI from"
   echo "that directory (or below it) and only that project sees it."
@@ -189,4 +242,3 @@ if [ "$SCOPE" = "project" ]; then
 else
   echo "Done. Restart your CLI, then say: \"file my ITR\" (Claude: /itr-wala, Codex: \$itr-wala)"
 fi
-exit "$FAILED"

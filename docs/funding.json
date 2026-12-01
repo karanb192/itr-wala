@@ -81,7 +81,7 @@
         "guid": "yearly-maintenance",
         "status": "active",
         "name": "One year of maintenance",
-        "description": "Keeps the tool correct for a year: rate and rule updates after each Finance Act, priority fixes for wrong-figure reports in filing season, deeper RSU, ESPP and foreign-asset schedule support, and a native Windows installer.",
+        "description": "Keeps the tool correct for a year: rate and rule updates after each Finance Act, priority fixes for wrong-figure reports in filing season, and deeper RSU, ESPP and foreign-asset schedule support.",
         "amount": 10000,
         "currency": "USD",
         "frequency": "yearly",

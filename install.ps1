@@ -48,6 +48,13 @@ $Skill = "itr-wala"
 # only for best-effort cleanup of caches and temporary checkouts.
 $ErrorActionPreference = "Stop"
 
+# Windows PowerShell 5.1 can expand brackets in the inherited directory when
+# starting -File. An interactive caller's Set-Location still takes precedence.
+if ($PSVersionTable.PSEdition -eq "Desktop" -and -not $MyInvocation.Line -and
+    ([Environment]::GetCommandLineArgs() -match '^-(f|fi|fil|file)$')) {
+    Set-Location -LiteralPath ([Environment]::CurrentDirectory)
+}
+
 function Get-PythonCommand {
     # Return the first interpreter that is actually Python 3.9+. Presence on
     # PATH is not enough: `python` can be Python 2 or the Windows Store stub,

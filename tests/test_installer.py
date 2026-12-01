@@ -56,6 +56,20 @@ class InstallerTest(unittest.TestCase):
             self.assertTrue((parent / SKILL / "SKILL.md").is_file())
         self.assertFalse((self.project / ".agents").exists())
 
+    def test_relative_project_uses_callers_directory(self):
+        nested = self.project / "second [folder]"
+        nested.mkdir()
+        self.install("--project", nested.name)
+        self.assertTrue((nested / ".claude" / SKILL / "SKILL.md").is_file())
+
+    @unittest.skipIf(IS_BASH, "PowerShell runspace location")
+    def test_here_uses_interactive_location(self):
+        env = dict(self.env, TEST_PROJECT=str(self.project), TEST_INSTALLER=str(ROOT / SCRIPT))
+        subprocess.run([SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                        "Set-Location -LiteralPath $env:TEST_PROJECT; & $env:TEST_INSTALLER -Here; exit $LASTEXITCODE"],
+                       cwd=self.root, env=env, check=True, timeout=120)
+        self.assertTrue((self.project / ".claude" / SKILL / "SKILL.md").is_file())
+
     def test_conflicting_file_survives(self):
         dest = self.project / ".claude" / SKILL
         dest.parent.mkdir(parents=True)

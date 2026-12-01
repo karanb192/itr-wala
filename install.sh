@@ -140,7 +140,7 @@ move_directory() {
   "${PYTHON[@]}" -c 'import os, sys; os.rename(*sys.argv[1:])' "$1" "$2"
 }
 
-install_into() {
+install_into() (
   local target="$1/$SKILL" source="$SRC/skills/$SKILL" parent stage entry
   # Refuse to delete somebody else's file that happens to sit where a skills
   # directory (or the installed skill) belongs.
@@ -152,7 +152,8 @@ install_into() {
   parent="$(cd "$1" && pwd -P)"
   source="$(cd "$source" && pwd -P)"
   if [ "$source" -ef "$target" ]; then
-    PYTHONDONTWRITEBYTECODE=1 "${PYTHON[@]}" "$source/scripts/test_tax_engine.py"
+    cd "$source"
+    PYTHONDONTWRITEBYTECODE=1 "${PYTHON[@]}" scripts/test_tax_engine.py
     echo "  already available from checkout -> $target"
     return
   fi
@@ -173,7 +174,10 @@ install_into() {
       return 1
     fi
   fi
-  stage="$(mktemp -d "$1/.itr-wala.XXXXXXXX")"
+  # Native Windows Python cannot resolve Git Bash mount points such as /tmp.
+  # Give it relative paths from the destination directory for verification and renames.
+  cd "$parent"
+  stage="$(mktemp -d .itr-wala.XXXXXXXX)"
   if ! cp -R "$source" "$stage/new" ||
      ! PYTHONDONTWRITEBYTECODE=1 "${PYTHON[@]}" "$stage/new/scripts/test_tax_engine.py"; then
     rm -rf "$stage"
@@ -182,18 +186,18 @@ install_into() {
   fi
   find "$stage/new" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
   find "$stage/new" -name '*.pyc' -delete 2>/dev/null || true
-  if [ -d "$target" ]; then move_directory "$target" "$stage/previous"; fi
-  if ! move_directory "$stage/new" "$target"; then
-    if [ -d "$stage/previous" ] && ! move_directory "$stage/previous" "$target"; then
-      echo "ERROR: rollback failed. The previous installation is at $stage/previous" >&2
+  if [ -d "$SKILL" ]; then move_directory "$SKILL" "$stage/previous"; fi
+  if ! move_directory "$stage/new" "$SKILL"; then
+    if [ -d "$stage/previous" ] && ! move_directory "$stage/previous" "$SKILL"; then
+      echo "ERROR: rollback failed. The previous installation is at $parent/$stage/previous" >&2
       return 1
     fi
     rm -rf "$stage"
     return 1
   fi
-  rm -rf "$stage" || echo "WARNING: verified install is in place. Could not clean up $stage" >&2
+  rm -rf "$stage" || echo "WARNING: verified install is in place. Could not clean up $parent/$stage" >&2
   echo "  OK   $target"
-}
+)
 
 install_codex_home() {
   # ~/.codex/skills is the original, global-only Codex location. A

@@ -184,11 +184,14 @@ install_into() {
   find "$stage/new" -name '*.pyc' -delete 2>/dev/null || true
   if [ -d "$target" ]; then move_directory "$target" "$stage/previous"; fi
   if ! move_directory "$stage/new" "$target"; then
-    if [ -d "$stage/previous" ]; then move_directory "$stage/previous" "$target"; fi
+    if [ -d "$stage/previous" ] && ! move_directory "$stage/previous" "$target"; then
+      echo "ERROR: rollback failed. The previous installation is at $stage/previous" >&2
+      return 1
+    fi
     rm -rf "$stage"
     return 1
   fi
-  rm -rf "$stage"
+  rm -rf "$stage" || echo "WARNING: verified install is in place. Could not clean up $stage" >&2
   echo "  OK   $target"
 }
 

@@ -59,7 +59,7 @@ class InstallerTest(unittest.TestCase):
     def test_relative_project_uses_callers_directory(self):
         nested = self.project / "second [folder]"
         nested.mkdir()
-        self.install("--project", nested.name)
+        self.install("--project" if IS_BASH else "-Project", nested.name)
         self.assertTrue((nested / ".claude" / SKILL / "SKILL.md").is_file())
 
     @unittest.skipIf(IS_BASH, "PowerShell runspace location")
@@ -86,6 +86,24 @@ class InstallerTest(unittest.TestCase):
         self.install("--here", expect_success=False)
         self.assertEqual(note.read_bytes(), b"keep")
 
+    def link_directory(self, link, target):
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True)
+        else:
+            link.symlink_to(target, target_is_directory=True)
+
+    def test_link_to_another_install_is_preserved(self):
+        other = self.root / "other install"
+        (other / "scripts").mkdir(parents=True)
+        (other / "scripts/tax_engine.py").touch()
+        (other / "SKILL.md").write_bytes(b"keep")
+        link = self.project / ".claude" / SKILL
+        link.parent.mkdir(parents=True)
+        self.link_directory(link, other)
+        self.install("--here", expect_success=False)
+        self.assertTrue(link.samefile(other))
+        self.assertEqual((other / "SKILL.md").read_bytes(), b"keep")
+
     def test_source_visible_through_link_is_preserved(self):
         checkout = self.root / "checkout"
         source = checkout / SKILL
@@ -95,10 +113,7 @@ class InstallerTest(unittest.TestCase):
         (source / "scripts/test_tax_engine.py").write_text("raise SystemExit(0)")
         link = self.project / ".agents" / "skills"
         link.parent.mkdir()
-        if os.name == "nt":
-            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(source.parent)], check=True)
-        else:
-            link.symlink_to(source.parent, target_is_directory=True)
+        self.link_directory(link, source.parent)
         self.install("--here", "codex", checkout=checkout)
         self.assertEqual((source / "SKILL.md").read_bytes(), b"source")
 
@@ -117,6 +132,7 @@ class InstallerTest(unittest.TestCase):
         self.install("--here", checkout=checkout, expect_success=False)
         self.assertEqual((dest / "previous").read_bytes(), b"keep")
         self.assertEqual((dest / "SKILL.md").read_text(), "previous skill")
+        self.assertEqual(list(dest.parent.iterdir()), [dest])
 
 
 if __name__ == "__main__":

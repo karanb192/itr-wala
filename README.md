@@ -247,7 +247,7 @@ been reviewed and tested. Older saved inputs without a year still mean FY 2025-2
 the agent warns and asks you to confirm. FY 2026-27 return guidance also needs
 the notified forms and utility checked after the year ends.
 
-Run `.\install.ps1` in Windows PowerShell or PowerShell 7. Use `./install.sh` on macOS or Linux, including WSL.
+Run `.\install.ps1` in Windows PowerShell or PowerShell 7. Use `./install.sh` in Git Bash, WSL, macOS or Linux.
 
 ## Install options
 

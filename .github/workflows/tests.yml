@@ -52,6 +52,8 @@ jobs:
             shell: powershell
           - os: windows-latest
             shell: pwsh
+          - os: windows-latest
+            shell: 'C:\Program Files\Git\bin\bash.exe'
           - os: macos-latest
             shell: /bin/bash
     env:

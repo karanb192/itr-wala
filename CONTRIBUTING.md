@@ -34,6 +34,8 @@ Its ninth invariant derives advance-tax targets and payments from input fields.
 It also probes rejection of presumptive labels without income. The validator suite
 runs a CLI case with a mocked 5 January 2027 clock; production has no clock override.
 CI validates and computes both bundled example inputs after the suites.
+Run `python tests/test_installer.py -v` to exercise installation and upgrades.
+The installer matrix uses Windows PowerShell 5.1, PowerShell 7, Git Bash on Windows and macOS Bash.
 
 ## What help is most wanted
 

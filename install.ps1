@@ -253,19 +253,22 @@ function Install-Into {
         try {
             [IO.Directory]::Move($new, $targetPath)
         } catch {
-            if ([IO.Directory]::Exists($previous)) { [IO.Directory]::Move($previous, $targetPath) }
+            if ([IO.Directory]::Exists($previous)) {
+                try { [IO.Directory]::Move($previous, $targetPath) }
+                catch { throw "Rollback failed. The previous installation is at $previous." }
+            }
             throw
         }
         if ([IO.Directory]::Exists($previous)) {
             # Python 3.9+ leaves directory junctions inside the old copy alone.
             $removeArgs = @($Python.Args) + @("-c", "import shutil, sys; shutil.rmtree(sys.argv[1])", $previous)
             & $Python.File @removeArgs
-            if ($LASTEXITCODE -ne 0) { throw "Could not remove previous install at $previous." }
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Verified install is in place. Could not clean up $previous." }
         }
     } finally {
         # If rollback itself failed, leave the previous copy available for recovery.
         if (-not [IO.Directory]::Exists($previous)) {
-            Remove-Item -LiteralPath $stage -Recurse -Force
+            Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Continue
         }
     }
     Write-Host "  OK   $targetPath"

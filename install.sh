@@ -141,7 +141,7 @@ move_directory() {
 }
 
 install_into() {
-  local target="$1/$SKILL" source="$SRC/skills/$SKILL" parent stage
+  local target="$1/$SKILL" source="$SRC/skills/$SKILL" parent stage entry
   # Refuse to delete somebody else's file that happens to sit where a skills
   # directory (or the installed skill) belongs.
   if [ -e "$1" ] && [ ! -d "$1" ]; then
@@ -165,6 +165,13 @@ install_into() {
   if [ -e "$1/$SKILL" ] && [ ! -d "$1/$SKILL" ]; then
     echo "ERROR: '$1/$SKILL' exists and is a file, not an installed skill directory. Move it aside and rerun." >&2
     return 1
+  fi
+  if [ -d "$target" ] && { [ ! -f "$target/SKILL.md" ] || [ ! -f "$target/scripts/tax_engine.py" ]; }; then
+    entry="$(find "$target" -mindepth 1 -maxdepth 1 -print -quit)"
+    if [ -n "$entry" ]; then
+      echo "ERROR: '$target' contains files from an unrecognized installation. Move it aside and rerun." >&2
+      return 1
+    fi
   fi
   stage="$(mktemp -d "$1/.itr-wala.XXXXXXXX")"
   if ! cp -R "$source" "$stage/new" ||

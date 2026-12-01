@@ -77,6 +77,15 @@ class InstallerTest(unittest.TestCase):
         self.install("--here", expect_success=False)
         self.assertEqual(dest.read_bytes(), b"keep")
 
+    def test_unrelated_directory_survives(self):
+        dest = self.project / ".claude" / SKILL
+        dest.mkdir(parents=True)
+        note = dest / ".notes"
+        note.write_bytes(b"keep")
+        (dest / "SKILL.md").write_text("another skill")
+        self.install("--here", expect_success=False)
+        self.assertEqual(note.read_bytes(), b"keep")
+
     def test_source_visible_through_link_is_preserved(self):
         checkout = self.root / "checkout"
         source = checkout / SKILL
@@ -101,11 +110,13 @@ class InstallerTest(unittest.TestCase):
         (source / "SKILL.md").write_text("test skill")
         (source / "scripts/test_tax_engine.py").write_text("raise SystemExit(1)")
         dest = self.project / ".claude" / SKILL
-        dest.mkdir(parents=True)
+        (dest / "scripts").mkdir(parents=True)
+        (dest / "SKILL.md").write_text("previous skill")
+        (dest / "scripts/tax_engine.py").touch()
         (dest / "previous").write_bytes(b"keep")
         self.install("--here", checkout=checkout, expect_success=False)
-        self.assertEqual(list(dest.iterdir()), [dest / "previous"])
         self.assertEqual((dest / "previous").read_bytes(), b"keep")
+        self.assertEqual((dest / "SKILL.md").read_text(), "previous skill")
 
 
 if __name__ == "__main__":

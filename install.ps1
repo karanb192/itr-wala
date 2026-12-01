@@ -111,10 +111,13 @@ while ($i -lt $args.Count) {
             }
             $i++
             $projDir = $args[$i]
-            if (-not (Test-Path -LiteralPath $projDir -PathType Container)) {
+            $provider = $null
+            $drive = $null
+            $Base = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
+                $projDir, [ref]$provider, [ref]$drive)
+            if ($provider.Name -ne "FileSystem" -or -not [IO.Directory]::Exists($Base)) {
                 throw "--project '$projDir' is not a directory."
             }
-            $Base = (Resolve-Path -LiteralPath $projDir).Path
         }
         '^(-h|--help|-Help)$' {
             Show-Usage
@@ -229,6 +232,12 @@ function Install-Into {
     $item = Get-Item -LiteralPath $targetPath -Force -ErrorAction SilentlyContinue
     if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "'$targetPath' is a link. Move it aside and rerun."
+    }
+    if ($item -and (Get-ChildItem -LiteralPath $targetPath -Force | Select-Object -First 1)) {
+        if (-not [IO.File]::Exists((Join-Path $targetPath "SKILL.md")) -or
+            -not [IO.File]::Exists((Join-Path $targetPath "scripts/tax_engine.py"))) {
+            throw "'$targetPath' contains files from an unrecognized installation. Move it aside and rerun."
+        }
     }
 
     $stage = Join-Path $DestDir (".itr-wala-" + [guid]::NewGuid().ToString("N"))

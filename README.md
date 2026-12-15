@@ -31,6 +31,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 codex plugin marketplace add https://github.com/karanb192/itr-wala
 codex plugin add itr-wala@itr-wala
 
+# Grok Build: install into your tax folder, then trust that folder once
+~/itr-wala/install.sh --project ~/tax-2026
+cd ~/tax-2026 && grok --trust
+
 # Or the skills.sh one-liner (fetches the default branch head; pick your agent when prompted)
 npx skills add karanb192/itr-wala
 ```
@@ -260,6 +264,7 @@ Clone first, then run `./install.sh` (or `.\install.ps1` on Windows PowerShell) 
 | Claude Code (plain skill) | `./install.sh` | `.\install.ps1` |
 | OpenAI Codex CLI | `./install.sh codex` (invoke with `$itr-wala`) | `.\install.ps1 codex` |
 | Gemini CLI | `./install.sh gemini` | `.\install.ps1 gemini` |
+| Grok Build | `./install.sh --project ~/tax-2026`, then run `grok --trust` once in that folder | Not tested |
 | Everything | `./install.sh all` | `.\install.ps1 all` |
 | Claude Code plugin (updates with `/plugin marketplace update itr-wala`) | `/plugin marketplace add karanb192/itr-wala` → `/plugin install itr-wala@itr-wala` | Same |
 | OpenAI Codex plugin (updates with `codex plugin marketplace upgrade`) | `codex plugin marketplace add https://github.com/karanb192/itr-wala` → `codex plugin add itr-wala@itr-wala` | Same |
@@ -286,7 +291,7 @@ An upgrade replaces the installed skill directory, including local edits. Keep c
 
 **Project-local is usually the better fit for tax work.** The skill lives beside the return it prepared, so next year's copy cannot quietly follow you into unrelated projects, and deleting the folder removes it completely - which matters for a tool whose whole value is that you know exactly what version ran against your Form 16. Start your CLI from that directory (or below it) for the skill to be found.
 
-Project-scoped discovery is well established for Claude Code (`.claude/skills/`) and for Codex via the cross-agent `.agents/skills/`; the per-project path is less settled for other CLIs, so if yours doesn't pick the skill up, check its docs for project-scoped skill locations and fall back to a global install. (`~/.codex/skills` is a global-only location - a project-local install skips it deliberately.)
+Project-scoped discovery is well established for Claude Code (`.claude/skills/`) and for Codex via the cross-agent `.agents/skills/`. Grok Build reads the same `.claude/skills/`, but only in a folder you have trusted, hence `grok --trust` once; later runs there remember it. Tested with Grok Build 1.0.112 on macOS on 15 December 2026: it found the skill, passed the self-test and reproduced both bundled example results above to the rupee. A global install and Windows were not tested with Grok Build. The per-project path is less settled for other CLIs, so if yours doesn't pick the skill up, check its docs for project-scoped skill locations and fall back to a global install. (`~/.codex/skills` is a global-only location - a project-local install skips it deliberately.)
 
 Requirements: Python 3.9+ (`python3`, `python`, or `py -3` on Windows; stdlib only - zero pip installs), and `git` only if you let the installer fetch rather than running it from a checkout.
 

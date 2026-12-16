@@ -952,8 +952,26 @@ class TestRebateLimitReadings(unittest.TestCase):
         result = self.run_case(1_200_000, {"capital_gains": {"ltcg_112a": 200_000}})
         self.assertEqual(result["new"]["interest_and_fees"]["total_interest_and_fee"], 0)
         self.assertEqual(result["new"]["interest_and_fees"]["final_payable_or_refund"], 9_750)
-        self.assertEqual(result["new"]["tax"]["rebate_limit_alternative"]["regime_total"],
-                         72_150 + 3_640 + 2_884)
+        second = result["new"]["tax"]["rebate_limit_alternative"]
+        self.assertEqual(second["total_interest_and_fee"], 3_640 + 2_884)
+        self.assertEqual(second["regime_total"], 72_150 + 3_640 + 2_884)
+        # The engine has no dates for the gain, so that instalment interest is unverified.
+        self.assertEqual(second["unverified"], ["234C_income_timing"])
+
+    def test_surcharge_caution_survives_the_rebate(self):
+        # Income 50,80,000, just over the 50,00,000 surcharge line. Without
+        # the rebate the engine grants an estimated marginal relief and says
+        # so. With it the engine grants none, where the department's utility
+        # still does, so the caution has to stay.
+        result = compute({"financial_year": "2025-26", "regime": "new", "filing_date": "2026-07-28",
+                          "due_date": "2026-07-31",
+                          "income": {"other_sources": {"other": 800_000},
+                                     "capital_gains": {"stcg_111a": 4_280_000}}},
+                         today=date(2026, 7, 28))
+        self.assertEqual(result["new"]["tax"]["rebate_87a"], 20_000)
+        self.assertEqual(result["new"]["tax"]["surcharge_marginal_relief"], 0)
+        self.assertTrue(any("Cross-check the surcharge with the portal utility" in w
+                            for w in result["new"]["warnings"]))
 
     def test_comparison_is_provisional_when_the_reading_decides_the_regime(self):
         # Old regime: 12,75,000 - 3,00,000 exempt - 50,000 = 9,25,000, less
@@ -973,6 +991,7 @@ class TestRebateLimitReadings(unittest.TestCase):
         self.assertTrue(comparison["conditional"])
         self.assertTrue(comparison["rebate_reading_decides"])
         self.assertIn("point to different regimes", comparison["note"])
+        self.assertIn("78,674, including interest the engine could not verify", comparison["note"])
         self.assertIn("PROVISIONAL COMPARISON: the two readings of the rebate limit",
                       render_table(result))
 

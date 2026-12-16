@@ -111,7 +111,8 @@ What stands against it:
   issue. Never post a PAN, a name or the document.
 
 So the lower figure is what the department computes today, not a settled reading.
-Keep the higher figure in view: a later demand would be the difference with interest.
+Keep the higher figure in view. If the department later applied the section's wording,
+a demand could be the difference, with interest.
 
 ## If you acted on a 1.3.0 to 1.3.4 figure
 
@@ -122,9 +123,10 @@ Keep the higher figure in view: a later demand would be the difference with inte
 2. Read the rebate line in the return you actually filed. A return prepared in the
    department's utility has that line computed by the utility, with the test
    described above, whatever an itr-wala estimate showed.
-3. If you paid self-assessment tax to match the higher figure, compare your payments
-   with the tax in the filed return. A payment above the return's tax is a credit in
-   that return. Check that the return and any intimation show it as a refund.
+3. If you paid self-assessment tax to match the higher figure, set all your credits
+   (TDS, TCS, advance tax and self-assessment tax) against the tax, interest and fee
+   in the filed return. Only what is left over after all three is refundable. Check
+   that the return and any intimation show that amount.
 4. If you were about to file a revised return only because of the earlier advice
    here, that advice no longer stands. Whether to revise is a decision to take with
    the filed figures in hand, and with a CA when the amount matters. itr-wala does not
@@ -158,8 +160,9 @@ is invalid. [Official verification FAQ](https://www.incometax.gov.in/iec/foporta
 
 The [regression tests](../skills/itr-wala/scripts/test_tax_engine.py) pin both
 figures for both supported income years. In a comparison of 3,018 generated
-new-regime returns with special-rate income, the engine's FY 2025-26 rebate matches
-the ITR-2 formula's in every return.
+new-regime returns with special-rate income, the engine's FY 2025-26 rebate is the
+ITR-2 formula's figure in 2,718 and one rupee lower in 300, where the utility rounds
+the slab tax to a rupee before the rebate.
 
 ## Update your existing install
 

@@ -713,18 +713,27 @@ def _report_other_rebate_reading(comp, inp, rules, purpose, today):
     other = "total_income" if lead == "slab_income" else "slab_income"
     alt = compute_regime(inp, "new", other)
     tax = alt["tax"]
+    estimated = "Surcharge marginal relief computed"
+    if (any(w.startswith(estimated) for w in alt["warnings"])
+            and not any(w.startswith(estimated) for w in comp["warnings"])):
+        comp["warnings"].append(
+            "Surcharge: income is just above a surcharge threshold. With the rebate in this result the "
+            "engine computes no marginal relief; on the other reading of the rebate limit it does, and "
+            "that relief is an estimate on a mixed return. Cross-check the surcharge with the portal utility.")
     difference = tax["total_tax_liability"] - comp["tax"]["total_tax_liability"]
     if not difference:
         return
-    regime_total = tax["total_tax_liability"]
-    if purpose == "return":
-        regime_total += compute_interest_and_fee(alt, inp, today)["total_interest_and_fee"]
     sources = rules["rebate_limit_sources"]
-    comp["tax"]["rebate_limit_alternative"] = {
+    second = comp["tax"]["rebate_limit_alternative"] = {
         "limit_tested_on": REBATE_LIMIT_TESTS[other], "source": sources[other],
         "rebate_87a": tax["rebate_87a"], "marginal_relief_87a": tax["marginal_relief_87a"],
         "total_tax_liability": tax["total_tax_liability"],
-        "difference": difference, "regime_total": regime_total}
+        "difference": difference, "regime_total": tax["total_tax_liability"]}
+    if purpose == "return":
+        interest = compute_interest_and_fee(alt, inp, today)
+        second["total_interest_and_fee"] = interest["total_interest_and_fee"]
+        second["unverified"] = interest.get("unverified", [])
+        second["regime_total"] += interest["total_interest_and_fee"]
     comp["warnings"].append(
         f"Rebate ({section(inp, 'rebate')}): the Rs. 12,00,000 limit is tested here on "
         f"{REBATE_LIMIT_TESTS[lead]}, following {sources[lead]}. Tested on "
@@ -1050,7 +1059,8 @@ def compute(inp, today=None):
                                and (other["regime_total"] <= o) != (n <= o))
         if reading_decides:
             note += (" The two readings of the rebate limit point to different regimes: "
-                     f"on the other reading the new-regime total is {other['regime_total']:,}.")
+                     f"on the other reading the new-regime total is {other['regime_total']:,}"
+                     + (", including interest the engine could not verify." if other.get("unverified") else "."))
         result["comparison"] = {
             "new_total": n, "old_total": o,
             "recommended_regime": better,

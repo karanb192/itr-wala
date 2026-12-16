@@ -32,9 +32,10 @@ resident-individual computation:
      was due; paying more on the
      same day never raises interest and lowers the final figure by at least
      the extra amount (one s.288B quantum of tolerance).
- 12  The new-regime rebate limit read the other way: a second figure is
-     reported only for the new regime and only when it differs, and the
-     reading that counts special-rate income in the limit is the higher one.
+ 12  The new-regime rebate limit read the other way: the regime is computed
+     again on the other test, a second figure is reported exactly when the
+     two annual taxes differ, it carries that tax, and the reading that
+     counts special-rate income in the limit is never the lower one.
 
 Zero dependencies (Python 3.9+ stdlib). Fully deterministic for a given
 --seed: every random draw flows from one random.Random(seed).
@@ -423,11 +424,20 @@ def run_case(inp, bump_field, bump_delta):
         if t["rebate_87a"] > 0 and t["marginal_relief_87a"] > 0:
             fail("4-bounds", pre + "rebate_87a and marginal_relief_87a both positive")
         other = t.get("rebate_limit_alternative")              # invariant 12
-        if other:
-            counts_special = other["limit_tested_on"].startswith("total income")
-            if rk == "old" or (other["difference"] > 0) != counts_special or not other["difference"]:
-                fail("12-rebate-readings", pre + f"second figure {other['total_tax_liability']} "
-                     f"({other['limit_tested_on']}) against {t['total_tax_liability']}")
+        if rk == "old":
+            if other:
+                fail("12-rebate-readings", pre + "second figure reported for the old regime")
+        else:
+            lead = tax_engine.year_rules(inp)["rebate_limit_test"]
+            both = {test: tax_engine.compute_regime(inp, "new", test)["tax"]["total_tax_liability"]
+                    for test in ("slab_income", "total_income")}
+            second = both["slab_income" if lead == "total_income" else "total_income"]
+            if both[lead] != t["total_tax_liability"] or both["total_income"] < both["slab_income"]:
+                fail("12-rebate-readings", pre + f"readings {both} against {t['total_tax_liability']}")
+            if (other is not None) != (second != t["total_tax_liability"]) or (
+                    other and (other["total_tax_liability"] != second
+                               or other["difference"] != second - t["total_tax_liability"])):
+                fail("12-rebate-readings", pre + f"second figure {other} but the other reading gives {second}")
 
         base = t["tax_after_rebate"] + t["surcharge"] - t["surcharge_marginal_relief"]
         if abs(t["cess"] - 0.04 * base) > 1:                   # invariant 5

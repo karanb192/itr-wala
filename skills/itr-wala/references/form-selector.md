@@ -19,21 +19,21 @@ eligibility or screen flow below. Advance-tax estimates need no ITR form.
 ## ITR-1 (Sahaj) - allowed only if ALL of these hold
 
 - Resident individual (not RNOR, not non-resident); total income ≤ 50,00,000.
-- Income only from: salary/pension, ONE house property, other sources (interest, dividend); agricultural income ≤ 5,000.
+- Income only from: salary/pension, up to TWO house properties (one until AY 2025-26; changed for AY 2026-27 by [Notification 45/2026](https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification%20No.45_2026.pdf), see the [ITR-1 FAQ](https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/ITR1-FAQ?mobile-app=1)), other sources (interest, dividend); agricultural income ≤ 5,000.
 - **LTCG u/s 112A up to 1,25,000 is now allowed in ITR-1** (form change effective AY 2025-26, continues for AY 2026-27) - but only if there is **no capital loss to set off or carry forward**.
 
 **Hard disqualifiers** (any one → ITR-2 minimum):
 - ANY STCG u/s 111A (even 1 rupee), any capital gains other than the 112A carve-out, any capital loss.
 - Any VDA (crypto/NFT) income - Schedule VDA does not exist in ITR-1/4.
 - Lottery/game-show/online-game winnings (income taxable at special rates u/s 115BB/115BBJ).
-- More than one house property; brought-forward or carry-forward losses of any head.
+- More than two house properties; brought-forward or carry-forward losses of any head.
 - Foreign assets or foreign income (Schedule FA), including **foreign RSU/ESOP merely held** (see below).
 - Director in any company; unlisted equity shares held at any time in the FY; ESOP tax deferral (eligible start-up).
 - TDS deducted u/s 194N (cash withdrawals).
 
 ## ITR-2 - individuals/HUF with NO business/profession income
 
-Forced into ITR-2 by any of: STCG of any kind; LTCG > 1,25,000 or with losses; more than one house property; total income > 50,00,000; foreign assets/foreign income; NR/RNOR status; directorship; unlisted shares; VDA reported as capital gains; buyback loss reporting (the 1-Oct-2024 to 31-Mar-2026 buyback regime creates a deemed-dividend entry in Other Sources PLUS a capital-loss entry - that loss alone rules out ITR-1).
+Forced into ITR-2 by any of: STCG of any kind; LTCG > 1,25,000 or with losses; more than two house properties; total income > 50,00,000; foreign assets/foreign income; NR/RNOR status; directorship; unlisted shares; VDA reported as capital gains; buyback loss reporting (the 1-Oct-2024 to 31-Mar-2026 buyback regime creates a deemed-dividend entry in Other Sources PLUS a capital-loss entry - that loss alone rules out ITR-1).
 
 **RSU/foreign-stock rule**: foreign employer RSUs/ESPP/ESOPs or any foreign brokerage holding require **Schedule FA disclosure even if nothing was sold during the year** → minimum ITR-2. Never let a "salaried, no sales" user with vested US RSUs file ITR-1.
 
@@ -48,6 +48,7 @@ Everything ITR-2 covers, plus business/profession. Specifically forces ITR-3:
 
 - Resident individual/HUF/firm (non-LLP); total income ≤ 50,00,000.
 - Business/profession taxed presumptively u/s 44AD or 44ADA. Although the form can cover 44AE, this tool cannot.
+- Up to two house properties, as in ITR-1 ([ITR-4 page](https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/file-itr-4-sugam-online)).
 - Same LTCG allowance as ITR-1: 112A gains ≤ 1,25,000, no losses. Any 111A STCG, other capital gains, VDA, foreign assets, directorship, or unlisted shares → ITR-3 instead.
 
 ## Due dates (AY 2026-27) and the engine's `due_date` input
@@ -85,4 +86,4 @@ Filing the wrong form triggers a **defective-return notice u/s 139(9)**; an uncu
 - Assuming capital gains always disqualify ITR-1/4 - the small 112A ≤ 1,25,000 no-loss carve-out is allowed this AY; do not needlessly push those users to ITR-2.
 - Choosing the form before checking AIS/26AS - 194N TDS, SFT equity-sale entries, or dividend from unlisted shares in AIS can silently disqualify ITR-1.
 
-**When in doubt between two forms, pick the higher-numbered one - it is always legal to file more detail.**
+**When in doubt, pick the form that covers more: ITR-2 over ITR-1 without business income, ITR-3 over ITR-4 with it. ITR-4 is narrower than ITR-3, so the higher number is not always the safer form.**

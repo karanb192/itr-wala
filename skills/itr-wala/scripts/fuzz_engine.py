@@ -350,7 +350,7 @@ def advance_plan_errors(inp, liability, plan):
         payment = {"due_date": upcoming["due_date"] if upcoming else f"{y + 1}-03-31",
                    "amount": upcoming["outstanding_now"] if upcoming else remaining,
                    "kind": "instalment" if upcoming else "year_end_top_up"}
-    expected = {"expected_tds_tcs": round(credit), "net_advance_tax_liability": rounded(net),
+    expected = {"expected_tds_tcs": round(credit), "net_advance_tax_liability": round(net),
                 "senior_exempt": exempt, "advance_tax_required": required,
                 "advance_tax_paid": round(paid), "annual_remaining": remaining,
                 "excess_advance_tax": rounded(max(0, paid - net)),
@@ -400,7 +400,7 @@ def run_case(inp, bump_field, bump_delta):
             if fees["234F"] not in (0, 1_000, 5_000):
                 fail("4-bounds", pre + f"234F={fees['234F']} not in {{0, 1000, 5000}}")
         else:
-            mismatches = advance_plan_errors(inp, t["total_tax_liability"], c["advance_tax"])
+            mismatches = advance_plan_errors(inp, t["net_tax_liability"], c["advance_tax"])
             if mismatches:
                 fail("9-advance-plan", pre + "input-derived plan mismatch: " + ", ".join(mismatches))
         if fees:                                               # invariant 11
@@ -409,7 +409,7 @@ def run_case(inp, bump_field, bump_delta):
                    for a in rows):
                 fail("11-payments", pre + "a payment does not split into charges, tax and excess")
             paid = inp.get("taxes_paid", {})
-            net = max(0, t["total_tax_liability"] - sum(paid.get(k, 0) for k in ("tds", "tcs"))
+            net = max(0, t["net_tax_liability"] - sum(paid.get(k, 0) for k in ("tds", "tcs"))
                       - sum(a["amount"] for a in paid.get("advance_tax", [])))
             if sum(a["to_tax"] for a in rows) > net + 0.011:
                 fail("11-payments", pre + "more applied to tax than was due")
@@ -418,6 +418,16 @@ def run_case(inp, bump_field, bump_delta):
                 fail("11-payments", pre + "allocation rows do not match the payments entered")
             if sum(a["to_fee_and_interest"] for a in rows) > fees["total_interest_and_fee"] + 0.011:
                 fail("11-payments", pre + "more applied to fee and interest than was charged")
+            # invariant 12: whole-rupee liability, charges and credits settle
+            # to the final figure with one rounding to ten.
+            balance = (t["net_tax_liability"] + fees["total_interest_and_fee"]
+                       - sum(paid.get(k, 0) for k in ("tds", "tcs"))
+                       - sum(a["amount"] for k in ("advance_tax", "self_assessment")
+                             for a in paid.get(k, [])))
+            settled = (-1 if balance < 0 else 1) * int((round(abs(balance), 2) + 5) // 10 * 10)
+            if fees["final_payable_or_refund"] != settled:
+                fail("12-settlement", pre + f"final {fees['final_payable_or_refund']} but liability, "
+                     f"charges and credits settle to {settled}")
         if t["surcharge_marginal_relief"] > t["surcharge"]:
             fail("4-bounds", pre + f"surcharge_marginal_relief="
                  f"{t['surcharge_marginal_relief']} > surcharge={t['surcharge']}")
@@ -444,11 +454,12 @@ def run_case(inp, bump_field, bump_delta):
                 fail("12-rebate-readings", pre + f"second figure {other} but the other reading gives {second}")
 
         base = t["tax_after_rebate"] + t["surcharge"] - t["surcharge_marginal_relief"]
-        if abs(t["cess"] - 0.04 * base) > 1:                   # invariant 5
+        if abs(t["cess"] - 0.04 * base) > 0.5:                 # invariant 5
             fail("5-cess", pre + f"cess={t['cess']} but 4% of {base} = {0.04 * base:.2f}")
-        if abs(t["total_tax_liability"] - (base + t["cess"])) > 10:   # invariant 6
-            fail("6-liability", pre + f"total_tax_liability={t['total_tax_liability']} "
-                 f"vs components {base + t['cess']}")
+        owed = max(0, base + t["cess"] - t["relief_89"])       # invariant 6
+        if t["net_tax_liability"] != owed or abs(t["total_tax_liability"] - owed) > 5:
+            fail("6-liability", pre + f"net_tax_liability={t['net_tax_liability']}, "
+                 f"total_tax_liability={t['total_tax_liability']} vs components {owed}")
 
     comp = r1.get("comparison")                                # invariant 7
     if comp:

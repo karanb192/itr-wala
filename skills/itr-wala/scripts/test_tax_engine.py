@@ -108,7 +108,10 @@ class TestReviewedPropertyAndFeeCases(unittest.TestCase):
         for inp in self.cases(income={"salary": {"gross": 1_000_073}}):
             result = compute(inp)
             self.assertEqual(result["old"]["total_income"], 950_070)
-            self.assertEqual(old_liab(result), 106_610)
+            # 12,500 + 20% of 4,50,070 = 1,02,514; cess 4,100.56 is 4,101 to
+            # the rupee; 1,06,615 rounds to 1,06,620 (s.288B).
+            self.assertEqual(result["old"]["tax"]["net_tax_liability"], 106_615)
+            self.assertEqual(old_liab(result), 106_620)
             inp["income"] = {"salary": {"gross": 1_500_073}, "capital_gains": {"ltcg_112a": 125_001}}
             result = compute(inp)
             self.assertEqual(result["new"]["total_income"], 1_550_070)
@@ -1098,13 +1101,12 @@ class TestInstalmentCutoffs(unittest.TestCase):
         self.assertTrue(any("16 Jun 2025, 20 Sep 2025, 15 Dec 2025, 16 Mar 2026" in a
                             for a in mixed["assumptions"]), mixed["assumptions"])
 
-    def test_a_payment_on_the_safe_harbour_line_is_flagged(self):
-        # Other income 15,00,020: tax 1,05,003, with cess 1,09,203.12, carried
-        # here as 1,09,200. 36% of that is 39,312, exactly what 39,260 + 52
-        # comes to by 20 Sep, so no instalment interest shows. The utility
-        # tests 36% of 1,09,203 = 39,313 and charges 9,800 x 3% = 294, so the
-        # result carries a flag. Paid on 21 Sep the 52 misses September on any
-        # figure: 45% of 1,09,200 is 49,140, short by 9,880, 9,800 x 3% = 294.
+    def test_safe_harbour_is_tested_on_the_whole_rupee_liability(self):
+        # Other income 15,00,020: tax 1,05,003, cess 4,200 (4,200.12 to the
+        # rupee), liability 1,09,203. 36% of that is 39,313 to the rupee.
+        # 39,260 + 52 by 20 Sep is one rupee short: 45% is 49,141, short by
+        # 9,829, so 9,800 x 3% = 294. One rupee more meets the line. Both
+        # sit within a rupee of it and carry the flag; 60 and 40 do not.
         def run(day, amount):
             return compute({"financial_year": "2025-26", "regime": "new",
                             "income": {"other_sources": {"other": 1_500_020}},
@@ -1114,11 +1116,15 @@ class TestInstalmentCutoffs(unittest.TestCase):
                                 {"date": "2025-12-15", "amount": 69_888}]},
                             "due_date": "2026-07-31", "filing_date": "2026-07-28"},
                            today=date(2026, 7, 28))["new"]
-        on_line = run("2025-09-20", 52)
-        self.assertEqual(on_line["interest_and_fees"]["234C"], 0)
-        self.assertEqual(on_line["interest_and_fees"]["unverified"], ["234C_safe_harbour_edge"])
-        self.assertTrue(any("September (36%) instalment is within Rs. 5" in w
-                            for w in on_line["warnings"]), on_line["warnings"])
+        short = run("2025-09-20", 52)
+        self.assertEqual((short["tax"]["net_tax_liability"], short["tax"]["total_tax_liability"]),
+                         (109_203, 109_200))
+        for amount, interest in ((52, 294), (53, 0)):
+            on_line = run("2025-09-20", amount)
+            self.assertEqual(on_line["interest_and_fees"]["234C"], interest)
+            self.assertEqual(on_line["interest_and_fees"]["unverified"], ["234C_safe_harbour_edge"])
+            self.assertTrue(any("September (36%) instalment is within Rs. 1" in w
+                                for w in on_line["warnings"]), on_line["warnings"])
         for day, amount, interest in (("2025-09-21", 52, 294), ("2025-09-20", 60, 0),
                                       ("2025-09-20", 40, 294)):
             clear = run(day, amount)

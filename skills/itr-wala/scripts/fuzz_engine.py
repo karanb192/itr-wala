@@ -425,7 +425,7 @@ def run_case(inp, bump_field, bump_delta):
             fail("4-bounds", pre + "rebate_87a and marginal_relief_87a both positive")
         other = t.get("rebate_limit_alternative")              # invariant 12
         if rk == "old":
-            if other:
+            if other is not None:
                 fail("12-rebate-readings", pre + "second figure reported for the old regime")
         else:
             lead = tax_engine.year_rules(inp)["rebate_limit_test"]
@@ -434,9 +434,13 @@ def run_case(inp, bump_field, bump_delta):
             second = both["slab_income" if lead == "total_income" else "total_income"]
             if both[lead] != t["total_tax_liability"] or both["total_income"] < both["slab_income"]:
                 fail("12-rebate-readings", pre + f"readings {both} against {t['total_tax_liability']}")
-            if (other is not None) != (second != t["total_tax_liability"]) or (
-                    other and (other["total_tax_liability"] != second
-                               or other["difference"] != second - t["total_tax_liability"])):
+            if (other is not None) != (second != t["total_tax_liability"]) or (other is not None and (
+                    other.get("total_tax_liability") != second
+                    or other.get("difference") != second - t["total_tax_liability"]
+                    or other.get("regime_total", -1) < second
+                    or (fees is None and other.get("regime_total") != second)
+                    or (fees is not None and other.get("regime_total") != second + other.get("total_interest_and_fee", -1))
+                    or (fees is not None and not isinstance(other.get("unverified"), list)))):
                 fail("12-rebate-readings", pre + f"second figure {other} but the other reading gives {second}")
 
         base = t["tax_after_rebate"] + t["surcharge"] - t["surcharge_marginal_relief"]

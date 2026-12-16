@@ -73,8 +73,8 @@ also distinguishes these two legal years.
 **Version 1.3.5 leads with the department's rebate figure for FY 2025-26.** In the new
 regime, with capital gains, crypto gains or winnings taking total income above
 ₹12 lakh, and other income between ₹4 lakh and about ₹12.7 lakh, the department's
-AY 2026-27 utilities compute less tax than versions 1.3.0 to 1.3.4 showed, by ₹62,400
-in the illustrated case. Version 1.3.5
+AY 2026-27 utilities can compute less tax than versions 1.3.0 to 1.3.4 showed, by
+₹62,400 in the illustrated case. Version 1.3.5
 shows the department's figure and prints the higher one beside it, because no court
 has settled which is right. The earlier advice to pay the difference and file a
 revised return is withdrawn. Tax Year 2026-27 estimates keep the higher figure and

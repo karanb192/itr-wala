@@ -1060,7 +1060,7 @@ def compute(inp, today=None):
         if reading_decides:
             note += (" The two readings of the rebate limit point to different regimes: "
                      f"on the other reading the new-regime total is {other['regime_total']:,}"
-                     + (", including interest the engine could not verify." if other.get("unverified") else "."))
+                     + ("; its instalment interest needs verification." if other.get("unverified") else "."))
         result["comparison"] = {
             "new_total": n, "old_total": o,
             "recommended_regime": better,

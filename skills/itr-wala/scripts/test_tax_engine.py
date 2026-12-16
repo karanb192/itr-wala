@@ -991,7 +991,7 @@ class TestRebateLimitReadings(unittest.TestCase):
         self.assertTrue(comparison["conditional"])
         self.assertTrue(comparison["rebate_reading_decides"])
         self.assertIn("point to different regimes", comparison["note"])
-        self.assertIn("78,674, including interest the engine could not verify", comparison["note"])
+        self.assertIn("78,674; its instalment interest needs verification", comparison["note"])
         self.assertIn("PROVISIONAL COMPARISON: the two readings of the rebate limit",
                       render_table(result))
 

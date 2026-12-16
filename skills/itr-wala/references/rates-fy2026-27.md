@@ -90,8 +90,11 @@ The statutory dates under s.263 are in the year after the income year ends:
 Verify extensions live. The engine defaults the original due date from business
 status and accepts an explicit verified `due_date`. Return computations use
 s.423/424/425 interest and s.428(a) late fee, with the same numerical conventions
-as the earlier year. Historical deferment interest still needs timing exceptions
-checked separately. The income-based filing obligation tests income before
+as the earlier year. A payment after the tax year is adjusted towards the fee, then
+interest, then tax ([s.266(3)](https://egazette.gov.in/WriteReadData/2025/265620.pdf)),
+and a payment dated after `filing_date` is refused, as in FY 2025-26; the TY 2026-27
+utility's month-by-month treatment is unverified. Historical deferment interest still
+needs timing exceptions checked separately. The income-based filing obligation tests income before
 Chapter VIII deductions; deductions below the basic exemption do not cancel a
 late fee. Other mandatory-filing conditions require separate verification.
 Revised-return fees under s.428(b) are not modelled.

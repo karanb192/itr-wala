@@ -415,31 +415,38 @@ class TestOldRegime(unittest.TestCase):
 
 class TestRegressionLocks(unittest.TestCase):
     def test_234a_stops_at_self_assessment_payment(self):
-        # Liability 2,08,000 fully paid by challan 5 days after the due date,
-        # return filed months later: 234A = 1 month (2,080), not 4 (8,320).
-        # 234B still runs Apr..Aug = 5 months on the same base = 10,400.
+        # Liability 2,08,000; a challan for exactly the tax is paid 5 days
+        # after the due date and the return is filed in November. Charged by
+        # 5 Aug: 234C 10,504 + 234F 5,000 + 234A 2,080 (Aug) + 234B 10,400
+        # (Apr..Aug) = 27,984. The payment settles those first (s.140A(1)
+        # Explanation), so tax of 27,984 stays unpaid and both interests run
+        # three more months on 27,900: +837 each. 234A 2,917, not 4 months on
+        # the whole tax (8,320).
         r = compute({"regime": "new",
                      "income": {"salary": {"gross": 2_075_000}},
                      "taxes_paid": {"self_assessment": [
                          {"date": "2026-08-05", "amount": 208_000}]},
                      "due_date": "2026-07-31", "filing_date": "2026-11-30"})
         i = r["new"]["interest_and_fees"]
-        self.assertEqual(i["234A"], 2_080)
-        self.assertEqual(i["234B"], 10_400)
+        self.assertEqual(i["234A"], 2_917)
+        self.assertEqual(i["234B"], 11_237)
+        self.assertEqual(i["final_payable_or_refund"], 29_660)
 
     def test_234ab_mid_month_partial_payment_charges_month_once(self):
         # Liability 1,92,400 (salary 20L), SA 50,000 paid 15-Aug, filed 20-Sep.
-        # Months count once from the anchor: 234A = 1,92,400x1%x1 (Aug 1-15)
-        # + 1,42,400x1%x1 (the one further month to 20-Sep) = 3,348 - NOT
-        # 4,772, which would charge August twice on the balance. 234B =
-        # 1,92,400x1%x5 (Apr..mid-Aug) + 1,42,400x1%x1 = 11,044.
+        # Charged by 15-Aug: 234C 9,712 + 234F 5,000 + 234A 1,924 (Aug) +
+        # 234B 9,620 (Apr..Aug) = 26,256, settled first; 23,744 reduces tax
+        # to 1,68,656. Months count once from the anchor, so September adds
+        # one month on 1,68,600 = 1,686 to each: 234A 3,610, 234B 11,306.
+        # Charging August again on the balance would give 5,296.
         r = compute({"regime": "new", "income": {"salary": {"gross": 2_000_000}},
                      "taxes_paid": {"self_assessment": [
                          {"date": "2026-08-15", "amount": 50_000}]},
                      "due_date": "2026-07-31", "filing_date": "2026-09-20"})
         i = r["new"]["interest_and_fees"]
-        self.assertEqual(i["234A"], 3_348)
-        self.assertEqual(i["234B"], 11_044)
+        self.assertEqual(i["234A"], 3_610)
+        self.assertEqual(i["234B"], 11_306)
+        self.assertEqual(i["final_payable_or_refund"], 172_030)
 
     def test_hp_loss_sets_off_against_ltcg(self):
         # s.71: let-out loss 2,00,000 + LTCG 112A 5,00,000 (old regime).
@@ -528,14 +535,16 @@ class TestRegressionLocks(unittest.TestCase):
 
     def test_stray_advance_treated_as_self_assessment(self):
         # Advance tax dated after 31-Mar-2026 is not advance tax (s.211): it
-        # must not suppress 234B/234C, but still counts as money paid.
+        # must not suppress 234B/234C, but still counts as money paid. Tax
+        # 1,09,200; by 30-Jun 234C 5,511 + 234B 3,276 (Apr..Jun) are settled
+        # first, leaving tax of 17,987, which bears one more month: 179.
         r = compute({"regime": "new",
                      "income": {"other_sources": {"other": 1_500_000}},
                      "taxes_paid": {"advance_tax": [
-                         {"date": "2026-12-31", "amount": 100_000}]},
+                         {"date": "2026-06-30", "amount": 100_000}]},
                      "due_date": "2026-09-15", "filing_date": "2026-07-20"})
         i = r["new"]["interest_and_fees"]
-        self.assertEqual(i["234B"], 4_368)   # to the payment month, not zero
+        self.assertEqual(i["234B"], 3_455)   # not zero
         self.assertEqual(i["234C"], 5_511)   # unaffected by the stray payment
 
     def test_r10_monotonic_at_float_epsilon_boundary(self):
@@ -581,17 +590,26 @@ class TestInterestAndFees(unittest.TestCase):
         self.assertEqual(i["234F"], 0)
 
     def test_234b_stops_at_self_assessment_payment(self):
-        # Liability 1,09,200, nothing prepaid, full self-assessment challan paid
-        # 2026-07-20, filed 2026-09-10 (on time). 234B runs Apr..Jul = 4 months
-        # on 1,09,200 = 4,368 - NOT to the filing month (s.234B(2)).
-        r = compute({"regime": "new",
-                     "income": {"other_sources": {"other": 1_500_000}},
-                     "taxes_paid": {"self_assessment": [
-                         {"date": "2026-07-20", "amount": 109_200}]},
-                     "due_date": "2026-09-15", "filing_date": "2026-09-10"})
+        # Liability 1,09,200, nothing prepaid, filed 2026-09-10 (on time).
+        # A 2026-07-20 challan covering tax plus the interest charged to
+        # that day (234C 5,511 + 234B Apr..Jul 4,368) stops 234B at 4,368,
+        # not at the filing month (s.234B(2)).
+        base = {"regime": "new",
+                "income": {"other_sources": {"other": 1_500_000}},
+                "due_date": "2026-09-15", "filing_date": "2026-09-10"}
+        r = compute({**base, "taxes_paid": {"self_assessment": [
+            {"date": "2026-07-20", "amount": 119_079}]}})
         i = r["new"]["interest_and_fees"]
         self.assertEqual(i["234B"], 4_368)
         self.assertEqual(i["234A"], 0)
+        self.assertEqual(i["final_payable_or_refund"], 0)
+        # A challan for the bare tax settles the 9,879 of interest first,
+        # so that much tax stays unpaid for Aug and Sep: 2 x 98 more.
+        r = compute({**base, "taxes_paid": {"self_assessment": [
+            {"date": "2026-07-20", "amount": 109_200}]}})
+        i = r["new"]["interest_and_fees"]
+        self.assertEqual(i["234B"], 4_564)
+        self.assertEqual(i["final_payable_or_refund"], 10_080)
 
     def test_presumptive_only_single_march_installment(self):
         # Presumptive 20L only (tax 2,08,000), 100% advance paid 10-Mar:
@@ -647,6 +665,129 @@ class TestInterestAndFees(unittest.TestCase):
         self.assertEqual(i["234B"], 0)
         self.assertEqual(i["234C"], 0)
         self.assertEqual(i["final_payable_or_refund"], 0)
+
+
+class TestSelfAssessmentPayments(unittest.TestCase):
+    """s.140A(1) Explanation / s.266(3): a payment after the year settles the
+    fee, then interest charged to that date, then tax."""
+
+    def years(self):
+        return (("2025-26", 2026), ("2026-27", 2027))
+
+    def test_april_payment_of_bare_tax_leaves_interest_running(self):
+        # Interest income 20L, tax 2,08,000, nothing prepaid. 234C 10,504.
+        # 30-Apr challan of 2,08,000: 234B April 2,080; 12,584 of charges are
+        # settled first, so tax of 12,584 stays unpaid. May..Jul on 12,500
+        # adds 375: 234B 2,455, payable 12,959 -> 12,960.
+        for fy, y in self.years():
+            with self.subTest(fy=fy):
+                r = compute({"financial_year": fy, "regime": "new",
+                             "income": {"other_sources": {"other": 2_000_000}},
+                             "taxes_paid": {"self_assessment": [
+                                 {"date": f"{y}-04-30", "amount": 208_000}]},
+                             "due_date": f"{y}-07-31", "filing_date": f"{y}-07-28"},
+                            today=date(y, 7, 28))
+                i = r["new"]["interest_and_fees"]
+                self.assertEqual((i["234A"], i["234B"], i["234C"], i["234F"]),
+                                 (0, 2_455, 10_504, 0))
+                self.assertEqual(i["final_payable_or_refund"], 12_960)
+                self.assertEqual(i["payment_allocation"], [
+                    {"date": f"{y}-04-30", "amount": 208_000, "to_fee_and_interest": 12_584,
+                     "to_tax": 195_416, "tax_still_unpaid": 12_584}])
+                self.assertTrue(any("payment_allocation" in a for a in i["assumptions"]))
+
+    def test_payment_before_due_date_does_not_meet_a_later_fee(self):
+        # Tax 2,08,000 paid 20-Jul (before the 31-Jul due date), return filed
+        # 10-Aug. On 20-Jul only 234C 10,504 + 234B Apr..Jul 8,320 exist, so
+        # tax of 18,824 stays unpaid. Filing late then adds the 5,000 fee,
+        # 234A for August on 18,800 = 188 and one more 234B month = 188.
+        r = compute({"regime": "new", "income": {"salary": {"gross": 2_075_000}},
+                     "taxes_paid": {"self_assessment": [
+                         {"date": "2026-07-20", "amount": 208_000}]},
+                     "due_date": "2026-07-31", "filing_date": "2026-08-10"})
+        i = r["new"]["interest_and_fees"]
+        self.assertEqual((i["234A"], i["234B"], i["234C"], i["234F"]),
+                         (188, 8_508, 10_504, 5_000))
+        self.assertEqual(i["final_payable_or_refund"], 24_200)
+
+    def test_small_late_payment_goes_wholly_to_fee_and_interest(self):
+        # Tax 1,09,200, due 31-Jul, 5,000 paid 10-Aug, filed 20-Aug. Charges
+        # on 10-Aug: 234C 5,511 + fee 5,000 + 234A 1,092 + 234B 5,460. The
+        # payment is smaller than that, so no tax is discharged.
+        r = compute({"regime": "new", "income": {"other_sources": {"other": 1_500_000}},
+                     "taxes_paid": {"self_assessment": [
+                         {"date": "2026-08-10", "amount": 5_000}]},
+                     "due_date": "2026-07-31", "filing_date": "2026-08-20"})
+        i = r["new"]["interest_and_fees"]
+        self.assertEqual(i["payment_allocation"][0]["to_tax"], 0)
+        self.assertEqual((i["234A"], i["234B"]), (1_092, 5_460))
+        self.assertEqual(i["final_payable_or_refund"], 121_260)
+
+    def test_two_payments_that_clear_everything(self):
+        # Tax 1,09,200, filed on time on 31-Jul. 60,000 on 10-May meets
+        # 234C 5,511 + 234B Apr..May 2,184 first: tax left 56,895. Jun..Jul
+        # on 56,800 adds 1,136. A filing-day challan of 58,031 clears it.
+        r = compute({"regime": "new", "income": {"other_sources": {"other": 1_500_000}},
+                     "taxes_paid": {"self_assessment": [
+                         {"date": "2026-05-10", "amount": 60_000},
+                         {"date": "2026-07-31", "amount": 58_031}]},
+                     "due_date": "2026-07-31", "filing_date": "2026-07-31"})
+        i = r["new"]["interest_and_fees"]
+        self.assertEqual(i["234B"], 3_320)
+        self.assertEqual(i["final_payable_or_refund"], 0)
+        self.assertEqual([a["tax_still_unpaid"] for a in i["payment_allocation"]], [56_895, 0])
+
+    def test_senior_pays_only_late_return_interest(self):
+        # Senior with no business income: no advance tax, so no 234B/234C.
+        # Tax 1,09,200 paid 10-Aug, filed 15-Oct against a 31-Jul due date:
+        # fee 5,000 + 234A August 1,092 come first, tax of 6,092 stays
+        # unpaid for Sep and Oct: 2 x 60.
+        r = compute({"regime": "new", "age_category": "senior",
+                     "income": {"other_sources": {"other": 1_500_000}},
+                     "taxes_paid": {"self_assessment": [
+                         {"date": "2026-08-10", "amount": 109_200}]},
+                     "due_date": "2026-07-31", "filing_date": "2026-10-15"})
+        i = r["new"]["interest_and_fees"]
+        self.assertEqual((i["234A"], i["234B"], i["234C"], i["234F"]), (1_212, 0, 0, 5_000))
+        self.assertEqual(i["final_payable_or_refund"], 6_210)
+
+    def test_payment_after_filing_date_is_refused(self):
+        # A December challan cannot be claimed in a return filed in July:
+        # crediting it hid 2,08,000 of the 2,26,820 payable.
+        for fy, y in self.years():
+            inp = {"financial_year": fy, "regime": "new",
+                   "income": {"other_sources": {"other": 2_000_000}},
+                   "due_date": f"{y}-07-31", "filing_date": f"{y}-07-28"}
+            for field in ("self_assessment", "advance_tax"):
+                with self.subTest(fy=fy, field=field):
+                    late = {**inp, "taxes_paid": {field: [{"date": f"{y}-12-10", "amount": 208_000}]}}
+                    with self.assertRaisesRegex(ValueError, "after filing_date"):
+                        compute(late, today=date(y, 12, 16))
+            r = compute(inp, today=date(y, 12, 16))
+            self.assertEqual(r["new"]["interest_and_fees"]["final_payable_or_refund"], 226_820)
+            same_day = {**inp, "taxes_paid": {"self_assessment": [
+                {"date": f"{y}-07-28", "amount": 226_820}]}}
+            self.assertEqual(compute(same_day, today=date(y, 12, 16))
+                             ["new"]["interest_and_fees"]["final_payable_or_refund"], 0)
+
+    def test_form16_figures_without_gross_salary_are_refused(self):
+        # Leaving out salary.gross used to tax no salary: tax 0 and the whole
+        # 2,92,500 of TDS shown as a refund. With gross it is tax 2,92,500
+        # (24L - 75k = 23.25L: 2,00,000 + 25% of 3.25L = 2,81,250, plus cess).
+        inp = {"regime": "new", "income": {"salary": {"form16_17_1": 2_400_000}},
+               "taxes_paid": {"tds": 292_500}, "due_date": "2026-07-31", "filing_date": "2026-07-20"}
+        with self.assertRaisesRegex(ValueError, "salary.gross is missing"):
+            compute(inp)
+        inp["income"]["salary"]["gross"] = 2_400_000
+        r = compute(inp)
+        self.assertEqual(new_liab(r), 292_500)
+        self.assertEqual(r["new"]["interest_and_fees"]["final_payable_or_refund"], 0)
+
+    def test_payment_after_default_filing_date_is_refused(self):
+        inp = {"regime": "new", "income": {"other_sources": {"other": 2_000_000}},
+               "taxes_paid": {"self_assessment": [{"date": "2026-07-21", "amount": 1_000}]}}
+        with self.assertRaisesRegex(ValueError, "default filing_date"):
+            compute(inp)
 
 
 class TestStructure(unittest.TestCase):

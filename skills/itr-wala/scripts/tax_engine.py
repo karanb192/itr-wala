@@ -122,6 +122,12 @@ def _pos(x):
     return max(0.0, float(x or 0))
 
 
+def _paise(x):
+    """Challan amounts can carry paise; whole rupees print as integers."""
+    x = round(x, 2)
+    return int(x) if x == int(x) else x
+
+
 def slab_tax(income, slabs):
     tax, lower = 0.0, 0
     for upper, rate in slabs:
@@ -751,50 +757,6 @@ def compute_interest_and_fee(comp, inp, today=None):
     if filing > due and comp["gross_total_income"] > comp["basic_exemption"]:
         out["234F"] = FEE_234F_LOW if comp["total_income"] <= FEE_234F_INCOME_CUTOFF else FEE_234F_HIGH
 
-    # 234A: 1%/month on the unpaid balance from the day after the due date,
-    # stopping on amounts discharged by later self-assessment payments.
-    unpaid_at_due = _pos(liability - tds - advance_total -
-                         sum(amt for pdate, amt in late_payments if pdate <= due))
-    if filing > due and unpaid_at_due > 0:
-        # Months are counted once, from the due date: each payment stop
-        # charges the then-outstanding balance only for the months added
-        # since the previous stop, so a mid-month payment cannot charge the
-        # payment month twice on the continuing balance.
-        outstanding, interest, cum = unpaid_at_due, 0.0, 0
-        for pdate, amt in late_payments:
-            if pdate <= due:
-                continue  # already netted from the base
-            pdate = min(pdate, filing)
-            if outstanding > 0:
-                m = _months_between(due, pdate)
-                interest += _floor100(outstanding) * 0.01 * max(0, m - cum)
-                cum = max(cum, m)
-            outstanding = _pos(outstanding - amt)
-        if outstanding > 0:
-            m = _months_between(due, filing)
-            interest += _floor100(outstanding) * 0.01 * max(0, m - cum)
-        out["234A"] = int(interest)  # rule 119A: floor base to 100
-
-    if assessed_tax >= ADVANCE_TAX_MIN and not senior_exempt:
-        # 234B: advance (+TDS already netted) < 90% of assessed tax.
-        # Interest runs from 1 Apr on the outstanding shortfall, stopping on
-        # amounts discharged by self-assessment payments at their payment
-        # date (s.234B(2)), and on the balance until filing.
-        if advance_total < 0.90 * assessed_tax:
-            # Same incremental month-counting as 234A, anchored at 1 Apr.
-            outstanding, interest, cum = _pos(assessed_tax - advance_total), 0.0, 0
-            for pdate, amt in late_payments:
-                pdate = min(pdate, filing)
-                if outstanding > 0:
-                    m = _months_between(fy_end, pdate)
-                    interest += _floor100(outstanding) * 0.01 * max(0, m - cum)
-                    cum = max(cum, m)
-                outstanding = _pos(outstanding - amt)
-            if outstanding > 0:
-                m = _months_between(fy_end, filing)
-                interest += _floor100(outstanding) * 0.01 * max(0, m - cum)
-            out["234B"] = int(interest)
-
     presumptive = single_presumptive_instalment(inp)
     component = (_ay2026_27_mixed_interest(comp, inp, tds, advance_list, filing)
                  if presumptive else None)
@@ -822,6 +784,53 @@ def compute_interest_and_fee(comp, inp, today=None):
             if paid < required:
                 total_234c += _floor100(required - paid) * 0.01 * months
         out["234C"] = int(total_234c)
+
+    # 234A runs from the day after the due date and 234B from 1 April, each
+    # at 1% a month on the tax still unpaid. A payment made after the year is
+    # adjusted first towards the fee, then towards interest charged up to
+    # that date, and only the balance reduces tax (s.140A(1) Explanation,
+    # s.234A(2), s.234B(2)). Paying the bare tax therefore leaves tax equal
+    # to the fee and interest outstanding, and it keeps bearing interest.
+    charge_234b = (assessed_tax >= ADVANCE_TAX_MIN and not senior_exempt
+                   and advance_total < 0.90 * assessed_tax)
+    tax_due = _pos(liability - tds - advance_total)
+    charges_due, fee_due = out["234C"], out["234F"]
+    months_a = months_b = 0
+    allocation = []
+    for pdate, amt in late_payments + [(filing, 0.0)]:
+        if pdate > due:
+            charges_due += fee_due
+            fee_due = 0
+            m = _months_between(due, pdate)
+            # Months count once from the anchor, so a mid-month payment does
+            # not charge its month twice on the continuing balance.
+            accrued = _floor100(tax_due) // 100 * max(0, m - months_a)
+            months_a = max(months_a, m)
+            out["234A"] += accrued
+            charges_due += accrued
+        if charge_234b:
+            m = _months_between(fy_end, pdate)
+            accrued = _floor100(tax_due) // 100 * max(0, m - months_b)
+            months_b = max(months_b, m)
+            out["234B"] += accrued
+            charges_due += accrued
+        # Nothing is chargeable before the year ends, so an earlier payment
+        # is all tax.
+        to_charges = min(amt, charges_due) if pdate > fy_end else 0.0
+        charges_due -= to_charges
+        tax_due = _pos(tax_due - (amt - to_charges))
+        if amt:
+            allocation.append({"date": pdate.isoformat(), "amount": _paise(amt),
+                               "to_fee_and_interest": _paise(to_charges),
+                               "to_tax": _paise(amt - to_charges),
+                               "tax_still_unpaid": _paise(tax_due)})
+    if allocation:
+        out["payment_allocation"] = allocation
+    if any(a["to_fee_and_interest"] and a["tax_still_unpaid"] for a in allocation):
+        out["assumptions"].append(
+            f"Payments after the year were applied to the fee and interest first, then to tax "
+            f"({section(inp, 'self_assessment')}); tax left unpaid by a payment kept bearing interest. "
+            "See payment_allocation.")
 
     out["net_payable_before_interest"] = round(net_payable)
     out["total_interest_and_fee"] = out["234A"] + out["234B"] + out["234C"] + out["234F"]
@@ -868,7 +877,7 @@ def compute(inp, today=None):
     result: dict = {"fy": rules["fy"], "ay": rules["ay"],
                    "tax_year": rules["tax_year"], "act": rules["act"],
                    "purpose": purpose, "sections": rules["sections"].copy(),
-                   "engine_version": "1.3.2"}
+                   "engine_version": "1.3.3"}
     regimes = ("new", "old") if want == "both" else (want,)
     for rk in regimes:
         comp = compute_regime(inp, rk)

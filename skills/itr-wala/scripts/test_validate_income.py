@@ -333,6 +333,35 @@ class TestDates(unittest.TestCase):
                             "filing_date": "2026-07-28"})
         self.assertEqual(errors, [])
 
+    def test_payment_after_filing_date_rejected(self):
+        # A challan dated after the return was filed cannot be claimed in it.
+        base = {"financial_year": "2025-26", "filing_date": "2026-07-28"}
+        for field in ("self_assessment", "advance_tax"):
+            with self.subTest(field=field):
+                errors, _ = validator_check(
+                    {**base, "taxes_paid": {field: [{"date": "2026-12-10", "amount": 208_000}]}},
+                    today=date(2026, 12, 16))
+                self.assertTrue(has(errors, f"{field}[0].date 2026-12-10",
+                                    "after filing_date 2026-07-28"), errors)
+        errors, _ = validator_check(
+            {**base, "taxes_paid": {"self_assessment": [{"date": "2026-07-28", "amount": 1}]}},
+            today=date(2026, 12, 16))
+        self.assertEqual(errors, [])
+
+    def test_payment_after_default_filing_date_rejected(self):
+        errors, _ = validator_check(
+            {"taxes_paid": {"self_assessment": [{"date": "2026-07-21", "amount": 1}]}},
+            today=date(2026, 7, 20))
+        self.assertTrue(has(errors, "self_assessment[0].date 2026-07-21",
+                            "default filing_date"), errors)
+
+    def test_filing_date_check_survives_malformed_payments(self):
+        errors, _ = validator_check(
+            {"filing_date": "tomorrow",
+             "taxes_paid": {"self_assessment": ["x", {"date": 5}, {"date": "2026-13-40"}]}},
+            today=date(2026, 7, 20))
+        self.assertFalse(has(errors, "after"), errors)
+
     def test_payment_bad_date(self):
         errors, _ = vcheck({"taxes_paid": {"advance_tax": [
             {"date": "15-06-2025", "amount": 10_000}]}})
@@ -511,6 +540,48 @@ class TestCrossChecks(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # House property elements
 # ---------------------------------------------------------------------------
+
+class TestMissingOperands(unittest.TestCase):
+    """A cross-check must not pass because one side of it was left out."""
+
+    def test_form16_figures_without_gross_salary_rejected(self):
+        # Form 16 says 24,00,000 and TDS 2,92,500; with salary.gross left out
+        # the engine taxed no salary and showed the whole TDS as a refund.
+        for evidence in ({"income": {"salary": {"form16_17_1": 2_400_000}}},
+                         {"source_totals": {"form16_gross_salary": 2_400_000}},
+                         {"income": {"salary": {"form16_17_2": 1}},
+                          "source_totals": {"form26as_total_tds": 292_500}}):
+            with self.subTest(evidence=evidence):
+                inp = {"financial_year": "2025-26", "filing_date": "2026-07-28",
+                       "taxes_paid": {"tds": 292_500}, **evidence}
+                errors, _ = validator_check(inp, today=date(2026, 7, 28))
+                self.assertTrue(has(errors, "income.salary.gross is missing"), errors)
+        ok = {"financial_year": "2025-26", "filing_date": "2026-07-28",
+              "income": {"salary": {"gross": 2_400_000, "form16_17_1": 2_400_000}},
+              "source_totals": {"form16_gross_salary": 2_400_000}}
+        self.assertEqual(validator_check(ok, today=date(2026, 7, 28))[0], [])
+        zero = {"financial_year": "2025-26", "filing_date": "2026-07-28",
+                "income": {"salary": {"gross": 0}}}
+        self.assertEqual(validator_check(zero, today=date(2026, 7, 28))[0], [])
+
+    def test_plan_without_gross_salary_warns(self):
+        inp = {"financial_year": "2026-27", "purpose": "advance_tax", "as_of_date": "2026-12-10",
+               "source_totals": {"form16_gross_salary": 2_400_000}}
+        errors, warnings = validator_check(inp, today=date(2026, 12, 10))
+        self.assertEqual(errors, [])
+        self.assertTrue(has(warnings, "income.salary.gross is missing"), warnings)
+
+    def test_unclaimed_tds_warns_once(self):
+        inp = {"financial_year": "2025-26", "filing_date": "2026-07-28",
+               "income": {"salary": {"gross": 2_400_000}},
+               "source_totals": {"form26as_total_tds": 292_500, "ais_total_tds": 292_500}}
+        errors, warnings = validator_check(inp, today=date(2026, 7, 28))
+        self.assertEqual(errors, [])
+        self.assertEqual(sum("No taxes_paid.tds entered" in w for w in warnings), 1, warnings)
+        inp["taxes_paid"] = {"tds": 0}
+        _, warnings = validator_check(inp, today=date(2026, 7, 28))
+        self.assertFalse(has(warnings, "No taxes_paid.tds entered"), warnings)
+
 
 class TestHouseProperty(unittest.TestCase):
     def test_valid_entries_are_silent(self):

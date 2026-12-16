@@ -308,12 +308,13 @@ class TestNewRegime(unittest.TestCase):
         r = compute({"income": {"other_sources": {"other": 1_210_000}}})
         self.assertEqual(new_liab(r), 10_400)
 
-    def test_ltcg_counts_toward_rebate_income_threshold(self):
+    def test_ltcg_stays_out_of_the_fy2025_26_rebate_limit(self):
         r = compute({"income": {"salary": {"gross": 1_275_000},
                                 "capital_gains": {"ltcg_112a": 200_000}}})
-        # Total income 14L: no rebate or marginal relief. Slab tax 60,000
-        # plus (2L - 1.25L) * 12.5% = 9,375; with cess = 72,150.
-        self.assertEqual(new_liab(r), 72_150)
+        # Income without the gain is 12L, so the slab tax of 60,000 is
+        # rebated in full. (2L - 1.25L) * 12.5% = 9,375; with cess = 9,750.
+        self.assertEqual(new_liab(r), 9_750)
+        self.assertEqual(r["new"]["tax"]["rebate_87a"], 60_000)
 
     def test_stcg_kept_out_of_rebate(self):
         # Salary 6.75L (slab 6L) + STCG 111A 1L; total 7L <= 12L so rebate applies
@@ -880,22 +881,23 @@ class TestSelfAssessmentPayments(unittest.TestCase):
 
 
 class TestRebateLimitReadings(unittest.TestCase):
-    """The new-regime rebate limit read two ways. The lead figure tests
-    12,00,000 on total income. The other tests it on income without
-    special-rate income, as the department's AY 2026-27 utility does; its
-    expected values are that utility's own figures for the same returns."""
+    """The new-regime rebate limit read two ways. FY 2025-26 leads with the
+    department's AY 2026-27 return utilities, which leave special-rate income
+    out of the 12,00,000 test; its expected values are those utilities' own
+    figures for the same returns. TY 2026-27 leads with the section's wording.
+    Each year reports the tax on the other reading beside its own."""
 
     @staticmethod
-    def run_case(net_salary, extra, year="2025-26"):
+    def run_case(net_salary, extra, year="2025-26", **more):
         income = {"salary": {"gross": net_salary + 75_000}}
         income.update(extra)
         return compute({"financial_year": year, "regime": "both", "income": income,
-                        "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                        "due_date": "2026-07-31", "filing_date": "2026-07-28", **more},
                        today=date(2026, 7, 28))
 
-    def test_other_reading_matches_the_utility(self):
+    def test_fy2025_26_leads_with_the_utility_figure(self):
         # Net salary 12,00,000: slab tax 60,000, fully rebated on the
-        # utility's reading, so only the special-rate tax and its cess stay.
+        # utility's test, so only the special-rate tax and its cess stay.
         #   112A gain 2,00,000: (2,00,000 - 1,25,000) x 12.5% = 9,375, + 4% = 9,750
         #   112A gain 1,00,000: inside the 1,25,000 exemption = 0
         #   111A gain 20,000 x 20% = 4,000, + 4% = 4,160
@@ -906,46 +908,108 @@ class TestRebateLimitReadings(unittest.TestCase):
         # leaves 10,000 (the income above 12,00,000).
         #   + 112A 9,375 = 19,375, + 4% = 20,150
         #   + 111A 4,000 = 14,000, + 4% = 14,560
+        # On the section's wording total income is over the limit in every
+        # row and the slab tax stays: add 60,000 x 1.04 = 62,400 to the
+        # first six, except 111A 20,000, where marginal relief leaves the
+        # 20,000 excess: 20,000 x 1.04 = 20,800. For 12,10,000: (61,500 +
+        # 9,375) x 1.04 = 73,710, and 111A 20,000 leaves the 30,000 excess:
+        # 30,000 x 1.04 = 31,200.
+        from tax_engine import render_table
         cases = (
-            (1_200_000, {"capital_gains": {"ltcg_112a": 200_000}}, 72_150, 9_750),
-            (1_200_000, {"capital_gains": {"ltcg_112a": 100_000}}, 62_400, 0),
-            (1_200_000, {"capital_gains": {"stcg_111a": 20_000}}, 20_800, 4_160),
-            (1_200_000, {"capital_gains": {"ltcg_other": 200_000}}, 88_400, 26_000),
-            (1_200_000, {"capital_gains": {"vda": 100_000}}, 93_600, 31_200),
-            (1_200_000, {"other_sources": {"winnings": 50_000}}, 52_000, 15_600),
-            (1_210_000, {"capital_gains": {"ltcg_112a": 200_000}}, 73_710, 20_150),
-            (1_210_000, {"capital_gains": {"stcg_111a": 20_000}}, 31_200, 14_560),
+            (1_200_000, {"capital_gains": {"ltcg_112a": 200_000}}, 9_750, 72_150),
+            (1_200_000, {"capital_gains": {"ltcg_112a": 100_000}}, 0, 62_400),
+            (1_200_000, {"capital_gains": {"stcg_111a": 20_000}}, 4_160, 20_800),
+            (1_200_000, {"capital_gains": {"ltcg_other": 200_000}}, 26_000, 88_400),
+            (1_200_000, {"capital_gains": {"vda": 100_000}}, 31_200, 93_600),
+            (1_200_000, {"other_sources": {"winnings": 50_000}}, 15_600, 52_000),
+            (1_210_000, {"capital_gains": {"ltcg_112a": 200_000}}, 20_150, 73_710),
+            (1_210_000, {"capital_gains": {"stcg_111a": 20_000}}, 14_560, 31_200),
         )
         for net_salary, extra, lead, other in cases:
             with self.subTest(net_salary=net_salary, extra=extra):
                 result = self.run_case(net_salary, extra)
                 tax = result["new"]["tax"]
                 self.assertEqual(tax["total_tax_liability"], lead)
-                self.assertEqual(tax["rebate_limit_alternative"]["total_tax_liability"], other)
-                self.assertEqual(tax["rebate_limit_alternative"]["difference"], lead - other)
-                self.assertEqual(tax["rebate_limit_alternative"]["limit_tested_on"],
-                                 "income without special-rate income")
-                self.assertTrue(result["comparison"]["conditional"])
-                self.assertTrue(any("Reconcile the two before paying" in w
-                                    for w in result["new"]["warnings"]))
+                second = tax["rebate_limit_alternative"]
+                self.assertEqual(second["total_tax_liability"], other)
+                self.assertEqual(second["difference"], other - lead)
+                self.assertEqual(second["limit_tested_on"], "total income, special-rate income included")
+                self.assertEqual(second["source"], "the wording of s.87A")
+                warning = next(w for w in result["new"]["warnings"] if w.startswith("Rebate (s.87A)"))
+                self.assertIn(f"Rs. {other:,} (Rs. {other - lead:,} more)", warning)
+                self.assertIn("keep the higher figure in view", warning)
+                self.assertFalse(result["comparison"]["conditional"])
                 self.assertNotIn("rebate_limit_alternative", result["old"]["tax"])
+                self.assertIn(f"REBATE LIMIT: Rs. {other:,}".replace(",", ""),
+                              render_table(result).replace(",", ""))
+
+    def test_interest_follows_the_lead_figure(self):
+        # 9,750 is under the 10,000 advance-tax floor: no interest. The other
+        # reading's 72,150, unpaid until 28 July 2026, carries deferment
+        # interest on 15%, 45%, 75% and 100% (each rounded down to 100):
+        # 10,800 x 3% + 32,400 x 3% + 54,100 x 3% + 72,100 x 1% = 3,640,
+        # and shortfall interest 72,100 x 1% x 4 months = 2,884.
+        result = self.run_case(1_200_000, {"capital_gains": {"ltcg_112a": 200_000}})
+        self.assertEqual(result["new"]["interest_and_fees"]["total_interest_and_fee"], 0)
+        self.assertEqual(result["new"]["interest_and_fees"]["final_payable_or_refund"], 9_750)
+        self.assertEqual(result["new"]["tax"]["rebate_limit_alternative"]["regime_total"],
+                         72_150 + 3_640 + 2_884)
+
+    def test_comparison_is_provisional_when_the_reading_decides_the_regime(self):
+        # Old regime: 12,75,000 - 3,00,000 exempt - 50,000 = 9,25,000, less
+        # deductions 2,25,000 = 7,00,000. Tax 12,500 + 40,000 = 52,500, plus
+        # 112A 9,375 = 61,875, + 4% = 64,350; with interest it sits between
+        # the new regime's 9,750 and the other reading's 78,674.
+        from tax_engine import render_table
+        income = {"salary": {"gross": 1_275_000, "exempt_allowances": 300_000},
+                  "capital_gains": {"ltcg_112a": 200_000}}
+        result = compute({"financial_year": "2025-26", "income": income,
+                          "deductions": {"80c": 150_000, "80ccd_1b": 50_000, "80d": 25_000},
+                          "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                         today=date(2026, 7, 28))
+        self.assertEqual(result["old"]["tax"]["total_tax_liability"], 64_350)
+        comparison = result["comparison"]
+        self.assertEqual(comparison["recommended_regime"], "new")
+        self.assertTrue(comparison["conditional"])
+        self.assertTrue(comparison["rebate_reading_decides"])
+        self.assertIn("point to different regimes", comparison["note"])
+        self.assertIn("PROVISIONAL COMPARISON: the two readings of the rebate limit",
+                      render_table(result))
 
     def test_no_second_figure_when_the_readings_agree(self):
         for net_salary, extra in ((1_200_000, {}), (1_000_000, {"capital_gains": {"ltcg_112a": 100_000}}),
                                   (2_000_000, {"capital_gains": {"stcg_111a": 200_000}})):
-            with self.subTest(net_salary=net_salary, extra=extra):
-                result = self.run_case(net_salary, extra)
-                self.assertNotIn("rebate_limit_alternative", result["new"]["tax"])
-                self.assertFalse(any("Reconcile the two" in w for w in result["new"]["warnings"]))
+            for year in ("2025-26", "2026-27"):
+                with self.subTest(net_salary=net_salary, extra=extra, year=year):
+                    result = self.run_case(net_salary, extra, year,
+                                           due_date=f"20{year[-2:]}-07-31",
+                                           filing_date=f"20{year[-2:]}-07-28")
+                    self.assertNotIn("rebate_limit_alternative", result["new"]["tax"])
+                    self.assertFalse(any(w.startswith("Rebate (") for w in result["new"]["warnings"]))
+                    self.assertNotIn("rebate_reading_decides", result["comparison"])
 
-    def test_tax_year_2026_27_has_no_utility_figure(self):
-        # No utility exists for this year; the section's wording is used alone.
+    def test_tax_year_2026_27_keeps_the_higher_figure(self):
+        # No return utility exists for this year. The plan keeps the wording
+        # of the section (72,150) and reports the earlier year's utility
+        # test (9,750) beside it; 9,750 alone would fall under the 10,000
+        # floor and schedule no instalments.
         result = compute({"financial_year": "2026-27", "regime": "new", "purpose": "advance_tax",
                           "as_of_date": "2026-06-01",
                           "income": {"salary": {"gross": 1_275_000},
                                      "capital_gains": {"ltcg_112a": 200_000}}})
-        self.assertEqual(result["new"]["tax"]["total_tax_liability"], 72_150)
-        self.assertNotIn("rebate_limit_alternative", result["new"]["tax"])
+        tax = result["new"]["tax"]
+        self.assertEqual(tax["total_tax_liability"], 72_150)
+        self.assertEqual(tax["rebate_limit_alternative"]["total_tax_liability"], 9_750)
+        self.assertEqual(tax["rebate_limit_alternative"]["difference"], -62_400)
+        self.assertEqual(tax["rebate_limit_alternative"]["limit_tested_on"],
+                         "income without special-rate income")
+        plan = result["new"]["advance_tax"]
+        self.assertTrue(plan["advance_tax_required"])
+        self.assertEqual(plan["annual_tax_liability"], 72_150)
+        warning = next(w for w in result["new"]["warnings"] if w.startswith("Rebate (s.156)"))
+        self.assertIn("Rs. 9,750 (Rs. 62,400 less)", warning)
+        self.assertIn("keeps the higher figure", warning)
+
 
 
 class TestInstalmentCutoffs(unittest.TestCase):
@@ -1175,15 +1239,17 @@ class TestCoverageAdditions(unittest.TestCase):
             "filing_date": "2026-07-20"})
         self.assertEqual(new_liab(r), 97_500)
 
-    def test_winnings_count_toward_rebate_income_threshold(self):
-        # Total income 13L. Slab tax 60k + winnings tax 30k is less than
-        # the 1L excess: no marginal relief; 90,000 * 1.04 = 93,600.
+    def test_winnings_stay_out_of_the_fy2025_26_rebate_limit(self):
+        # Income without the winnings is 12L: slab tax 60k is rebated in
+        # full and only the winnings tax stays; 30,000 * 1.04 = 31,200.
+        # With the winnings counted there is no relief: 90,000 * 1.04 = 93,600.
         r = compute({"regime": "new", "income": {
             "salary": {"gross": 1_275_000},
             "other_sources": {"winnings": 100_000}}, "filing_date": "2026-07-20"})
         t = r["new"]["tax"]
-        self.assertEqual(t["rebate_87a"], 0)
-        self.assertEqual(new_liab(r), 93_600)
+        self.assertEqual(t["rebate_87a"], 60_000)
+        self.assertEqual(new_liab(r), 31_200)
+        self.assertEqual(t["rebate_limit_alternative"]["total_tax_liability"], 93_600)
 
     def test_family_pension_57iia_deduction(self):
         # 90k family pension: 1/3 = 30k, capped 25k new / 15k old ->
@@ -1355,12 +1421,16 @@ class TestIncomeYearsAndAdvanceTax(unittest.TestCase):
     def test_special_income_marginal_relief_is_limited_to_slab_tax(self):
         # TI 12.5L: 6L slab tax 10k + 6.5L STCG tax 130k. Excess 50k;
         # nominal relief 90k is capped at slab tax 10k: 130k * 1.04 = 135,200.
-        for fy, day in (("2025-26", "2026-07-20"), ("2026-27", "2027-07-20")):
+        # FY 2025-26 tests the 6L alone, so the same 10k is a full rebate.
+        for fy, day, rebate, relief in (("2025-26", "2026-07-20", 10_000, 0),
+                                        ("2026-27", "2027-07-20", 0, 10_000)):
             r = compute({"financial_year": fy, "regime": "new", "filing_date": day,
                          "income": {"other_sources": {"other": 600_000},
                                     "capital_gains": {"stcg_111a": 650_000}}})
-            self.assertEqual(r["new"]["tax"]["marginal_relief_87a"], 10_000)
+            self.assertEqual(r["new"]["tax"]["rebate_87a"], rebate)
+            self.assertEqual(r["new"]["tax"]["marginal_relief_87a"], relief)
             self.assertEqual(new_liab(r), 135_200)
+            self.assertNotIn("rebate_limit_alternative", r["new"]["tax"])
 
     def test_exempt_equity_gain_still_counts_for_rebate_threshold(self):
         # 12L slab + 1.25L exempt CG: TI 13.25L exceeds 12L; slab tax
@@ -1421,13 +1491,18 @@ class TestIncomeYearsAndAdvanceTax(unittest.TestCase):
 
 class TestReviewRegressions(unittest.TestCase):
     def test_lost_rebate_also_increases_surcharge(self):
-        # Slab tax 60,000 + VDA tax 18,000,000; 25% surcharge and 4% cess.
-        for fy, filing in (("2025-26", "2026-07-20"), ("2026-27", "2027-07-20")):
+        # Slab tax 60,000 + VDA tax 18,000,000; 25% surcharge and 4% cess:
+        # 18,060,000 * 1.25 * 1.04 = 23,478,000. FY 2025-26 rebates the slab
+        # tax, leaving 18,000,000 * 1.25 * 1.04 = 23,400,000.
+        for fy, filing, rebate, expected in (("2025-26", "2026-07-20", 60_000, 23_400_000),
+                                             ("2026-27", "2027-07-20", 0, 23_478_000)):
             r = compute({"financial_year": fy, "filing_date": filing, "regime": "new",
                          "income": {"salary": {"gross": 1_275_000},
                                     "capital_gains": {"vda": 60_000_000}}})
-            self.assertEqual(new_liab(r), 23_478_000)
-            self.assertEqual(r["new"]["tax"]["rebate_87a"], 0)
+            self.assertEqual(new_liab(r), expected)
+            self.assertEqual(r["new"]["tax"]["rebate_87a"], rebate)
+            self.assertEqual(r["new"]["tax"]["rebate_limit_alternative"]["total_tax_liability"],
+                             23_478_000 + 23_400_000 - expected)
 
     def test_year_end_top_up_rounds_remaining_balance_once(self):
         r = compute({"financial_year": "2026-27", "purpose": "advance_tax", "regime": "old",
@@ -1440,12 +1515,17 @@ class TestReviewRegressions(unittest.TestCase):
         self.assertEqual(plan["next_payment"]["amount"], 131_890)
 
     def test_partial_special_rate_relief_and_old_rebate(self):
-        for fy, filing in (("2025-26", "2026-07-20"), ("2026-27", "2027-07-20")):
+        # Slab income 11L (tax 50,000) plus a 1,00,010 gain: total income is 10
+        # over the limit and marginal relief removes the whole slab tax. FY
+        # 2025-26 tests the 11L alone, so the same 50,000 is a full rebate.
+        for fy, filing, rebate, relief in (("2025-26", "2026-07-20", 50_000, 0),
+                                           ("2026-27", "2027-07-20", 0, 50_000)):
             r = compute({"financial_year": fy, "filing_date": filing,
                          "income": {"other_sources": {"other": 1_100_000},
                                     "capital_gains": {"stcg_111a": 100_010}}})
             self.assertEqual(new_liab(r), 20_800)
-            self.assertEqual(r["new"]["tax"]["marginal_relief_87a"], 50_000)
+            self.assertEqual(r["new"]["tax"]["rebate_87a"], rebate)
+            self.assertEqual(r["new"]["tax"]["marginal_relief_87a"], relief)
             r = compute({"financial_year": fy, "filing_date": filing,
                          "income": {"other_sources": {"other": 300_000},
                                     "capital_gains": {"stcg_111a": 150_000}}})
@@ -1456,13 +1536,23 @@ class TestReviewRegressions(unittest.TestCase):
                           else "CBDT Circular 13/2025", warning)
 
     def test_special_income_above_slab_rebate_threshold(self):
-        for fy, filing in (("2025-26", "2026-07-20"), ("2026-27", "2027-07-20")):
-            for gross, gains, expected in ((1_285_000, {"ltcg_112a": 200_000}, 73_710),
-                                           (1_285_000, {"stcg_111a": 50_000}, 62_400)):
+        # Slab income 12.1L: slab tax 61,500.
+        # TY 2026-27 tests total income. 14.1L leaves no relief: (61,500 +
+        # 9,375) * 1.04 = 73,710. 12.6L: tax 71,500 less the 60,000 excess
+        # gives relief 11,500, so 60,000 * 1.04 = 62,400.
+        # FY 2025-26 tests the 12.1L alone: relief 61,500 - 10,000 = 51,500,
+        # so (10,000 + 9,375) * 1.04 = 20,150 and (10,000 + 10,000) * 1.04 = 20,800.
+        for fy, filing, cases in (
+                ("2025-26", "2026-07-20", (({"ltcg_112a": 200_000}, 20_150, 51_500),
+                                           ({"stcg_111a": 50_000}, 20_800, 51_500))),
+                ("2026-27", "2027-07-20", (({"ltcg_112a": 200_000}, 73_710, 0),
+                                           ({"stcg_111a": 50_000}, 62_400, 11_500)))):
+            for gains, expected, relief in cases:
                 r = compute({"financial_year": fy, "filing_date": filing, "income": {
-                    "salary": {"gross": gross}, "capital_gains": gains}})
+                    "salary": {"gross": 1_285_000}, "capital_gains": gains}})
                 self.assertEqual(new_liab(r), expected)
                 self.assertEqual(r["new"]["tax"]["rebate_87a"], 0)
+                self.assertEqual(r["new"]["tax"]["marginal_relief_87a"], relief)
 
     def test_presumptive_label_requires_positive_income(self):
         from validate_income import check
@@ -1603,10 +1693,11 @@ class TestReviewRegressions(unittest.TestCase):
     def test_gain_warning_and_legacy_fixture(self):
         import json
         from pathlib import Path
-        for fy, filing, section in (("2025-26", "2026-07-20", "s.87A"), ("2026-27", "2027-07-20", "s.156")):
+        for fy, filing, section, expected in (("2025-26", "2026-07-20", "s.87A", 0),
+                                              ("2026-27", "2027-07-20", "s.156", 62_400)):
             r = compute({"financial_year": fy, "filing_date": filing, "income": {
                 "salary": {"gross": 1_275_000}, "capital_gains": {"ltcg_112a": 100_000}}})
-            self.assertEqual(new_liab(r), 62_400)
+            self.assertEqual(new_liab(r), expected)
             self.assertTrue(any(section in w and "special-rate income" in w for w in r["new"]["warnings"]))
         inp = json.loads((Path(__file__).parent.parent / "assets/example-income.json").read_text())
         inp.pop("financial_year")

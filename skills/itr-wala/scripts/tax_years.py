@@ -17,16 +17,29 @@ YEARS = {
         # towards each instalment. 15 June 2025 and 15 March 2026 were Sundays.
         "instalment_cutoffs": (date(2025, 6, 16), date(2025, 9, 20),
                                date(2025, 12, 15), date(2026, 3, 16)),
-        # The section tests the new-regime rebate limit on total income. The
-        # department's AY 2026-27 utility leaves special-rate income out of
-        # the test. The engine leads with the first and reports the second.
-        "rebate_limit_test": "total_income",
-        "utility_rebate_limit_test": "slab_income",
+        # The department's AY 2026-27 return utilities leave special-rate
+        # income out of the new-regime rebate limit; the section says "total
+        # income". This year leads with the utilities' test and reports the
+        # tax on the other reading beside it (docs/rebate-correction.md).
+        "rebate_limit_test": "slab_income",
+        "rebate_limit_sources": {
+            "slab_income": "the department's AY 2026-27 return utilities",
+            "total_income": "the wording of s.87A"},
+        "rebate_limit_caution": ("No court has decided between the two and the department can "
+                                 "reprocess a return, so keep the higher figure in view before "
+                                 "filing or paying."),
     },
     "2026-27": {
         "fy": "2026-27", "ay": None, "tax_year": "2026-27",
         "act": "Income-tax Act, 2025", "start_year": 2026,
+        # No return utility exists for this tax year, so estimates keep the
+        # wording of the section, which gives the higher tax.
         "rebate_limit_test": "total_income",
+        "rebate_limit_sources": {
+            "total_income": "the wording of s.156(2)",
+            "slab_income": "the department's return utilities for the year before"},
+        "rebate_limit_caution": ("This estimate keeps the higher figure; no return utility "
+                                 "exists yet for this tax year."),
         "sections": {"rebate": "156", "regime": "202", "return": "263",
                      "advance_tax": "408", "late_interest": "423",
                      "advance_interest": "424", "deferment_interest": "425",

@@ -59,7 +59,9 @@ total income exceeds ₹12 lakh. Recompute a user-approved scenario before the s
 do not predict gains. See [the rebate correction](https://github.com/karanb192/itr-wala/blob/main/docs/rebate-correction.md).
 
 Standard cumulative targets are 15%, 45%, 75%, 100% by 15 June, 15 September,
-15 December and 15 March. The payment planner interprets the eligible presumptive rule as
+15 December and 15 March. Plans always show those statutory dates. Interest on a filed
+FY 2025-26 return counts payments through 16 June 2025, 20 September 2025 and
+16 March 2026 as well, as the department's utility does; see the FY 2025-26 rate card. The payment planner interprets the eligible presumptive rule as
 one 100% March instalment, including other income (old s.211(1)(b)/234C(1)(b),
 new s.408(2)). Mixed-income results require the verification described next.
 Resident seniors without business/professional income are exempt under s.403(3)

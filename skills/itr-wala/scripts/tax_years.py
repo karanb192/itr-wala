@@ -13,6 +13,10 @@ YEARS = {
                      "advance_tax": "211", "late_interest": "234A",
                      "advance_interest": "234B", "deferment_interest": "234C",
                      "late_fee": "234F", "round_income": "288A", "round_tax": "288B"},
+        # Last day the department's AY 2026-27 return utility counts a payment
+        # towards each instalment. 15 June 2025 and 15 March 2026 were Sundays.
+        "instalment_cutoffs": (date(2025, 6, 16), date(2025, 9, 20),
+                               date(2025, 12, 15), date(2026, 3, 16)),
     },
     "2026-27": {
         "fy": "2026-27", "ay": None, "tax_year": "2026-27",
@@ -72,14 +76,17 @@ def return_due_date(rules, business=False):
     return date(rules["start_year"] + 1, 8 if business else 7, 31)
 
 
-def advance_schedule(rules, presumptive=False):
+def advance_schedule(rules, presumptive=False, as_charged=False):
+    """Statutory instalment dates for planning. as_charged gives the last day a
+    payment counts when interest on a filed return is worked out."""
     y = rules["start_year"]
+    june, september, december, march = (
+        rules.get("instalment_cutoffs") if as_charged and rules.get("instalment_cutoffs")
+        else (date(y, 6, 15), date(y, 9, 15), date(y, 12, 15), date(y + 1, 3, 15)))
     if presumptive:
-        return [(date(y + 1, 3, 15), 1.00, 1, None)]
-    return [(date(y, 6, 15), 0.15, 3, 0.12),
-            (date(y, 9, 15), 0.45, 3, 0.36),
-            (date(y, 12, 15), 0.75, 3, None),
-            (date(y + 1, 3, 15), 1.00, 1, None)]
+        return [(march, 1.00, 1, None)]
+    return [(june, 0.15, 3, 0.12), (september, 0.45, 3, 0.36),
+            (december, 0.75, 3, None), (march, 1.00, 1, None)]
 
 
 def effective_filing_date(inp, today=None):

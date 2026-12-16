@@ -674,12 +674,10 @@ def _ay2026_27_mixed_interest(comp, inp, credits, payments, filing):
     annual = rupees((tax["tax_after_rebate"] + surcharge) * (1 + CESS_RATE))
     if annual - credits < ADVANCE_TAX_MIN:
         return 0, False
-    # These inclusive payment cutoffs belong to the pinned return component.
-    # The prospective statutory payment calendar lives in tax_years.py.
-    checkpoints = ((date(2025, 6, 16), early, 15, 12, 3),
-                   (date(2025, 9, 20), early, 45, 36, 3),
-                   (date(2025, 12, 15), early, 75, None, 3),
-                   (date(2026, 3, 16), full, 100, None, 1))
+    june, september, december, march = (
+        cutoff for cutoff, *_ in advance_schedule(year_rules(inp), as_charged=True))
+    checkpoints = ((june, early, 15, 12, 3), (september, early, 45, 36, 3),
+                   (december, early, 75, None, 3), (march, full, 100, None, 1))
     interest = 0
     for cutoff, base, percent, safe_percent, months in checkpoints:
         if cutoff > filing:
@@ -771,10 +769,14 @@ def compute_interest_and_fee(comp, inp, today=None):
             out["assumptions"].append("AY 2026-27 ITR-3 component estimate: quarterly interest "
                                       "on ordinary income, with presumptive profit included in March.")
     elif assessed_tax >= ADVANCE_TAX_MIN and not senior_exempt:
-        checkpoints = advance_schedule(rules, presumptive)
+        checkpoints = advance_schedule(rules, presumptive, as_charged=True)
         if presumptive:
             out["assumptions"].append("Eligible presumptive income: single 100% advance-tax "
                                       f"installment by 15 Mar ({section(inp, 'deferment_interest')}).")
+        if "instalment_cutoffs" in rules:
+            days = ", ".join(f"{d.day} {d:%b %Y}" for d in rules["instalment_cutoffs"])
+            out["assumptions"].append(f"Instalment payments are counted through {days}, the days "
+                                      "the department's return utility uses for this year.")
         paid_by = lambda d: sum(_pos(a.get("amount")) for a in advance_list
                                 if (_parse_date(a.get("date")) or filing) <= d)
         total_234c = 0.0
@@ -895,7 +897,7 @@ def compute(inp, today=None):
     result: dict = {"fy": rules["fy"], "ay": rules["ay"],
                    "tax_year": rules["tax_year"], "act": rules["act"],
                    "purpose": purpose, "sections": rules["sections"].copy(),
-                   "engine_version": "1.3.3"}
+                   "engine_version": "1.3.4"}
     regimes = ("new", "old") if want == "both" else (want,)
     for rk in regimes:
         comp = compute_regime(inp, rk)

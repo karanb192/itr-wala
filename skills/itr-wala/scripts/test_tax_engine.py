@@ -879,6 +879,70 @@ class TestSelfAssessmentPayments(unittest.TestCase):
                         compute({**inp, "taxes_paid": {field: [{"date": bad, "amount": 250_000}]}})
 
 
+class TestInstalmentCutoffs(unittest.TestCase):
+    """Interest on a FY 2025-26 return counts payments through the days the
+    department's AY 2026-27 utility uses: 16 Jun, 20 Sep, 15 Dec, 16 Mar."""
+
+    # Other income 15L, new regime: tax 1,09,200, so the cumulative targets
+    # are 16,380 / 49,140 / 81,900 / 1,09,200.
+    def interest(self, june, september, december, march, fy="2025-26", y=2025):
+        r = compute({"financial_year": fy, "regime": "new",
+                     "income": {"other_sources": {"other": 1_500_000}},
+                     "taxes_paid": {"advance_tax": [
+                         {"date": june, "amount": 16_380}, {"date": september, "amount": 32_760},
+                         {"date": december, "amount": 32_760}, {"date": march, "amount": 27_300}]},
+                     "due_date": f"{y + 1}-07-31", "filing_date": f"{y + 1}-07-28"},
+                    today=date(y + 1, 7, 28))
+        return r["new"]["interest_and_fees"]
+
+    def test_payments_on_the_cutoff_days_bear_no_interest(self):
+        # Against the 15th these were late: 16,300 x 3% + 32,700 x 3% +
+        # 27,300 x 1% = 489 + 981 + 273 = 1,743.
+        i = self.interest("2025-06-16", "2025-09-20", "2025-12-15", "2026-03-16")
+        self.assertEqual((i["234C"], i["234B"], i["final_payable_or_refund"]), (0, 0, 0))
+        self.assertTrue(any("16 Jun 2025, 20 Sep 2025, 15 Dec 2025, 16 Mar 2026" in a
+                            for a in i["assumptions"]))
+
+    def test_the_day_after_each_cutoff_is_late(self):
+        on_time = ("2025-06-16", "2025-09-20", "2025-12-15", "2026-03-16")
+        # June: nothing paid by 16 Jun, 16,300 x 3%. September: only 16,380
+        # paid by 20 Sep against 49,140, 32,700 x 3%. December: 49,140 paid
+        # against 81,900, 32,700 x 3%. March: 81,900 against 1,09,200, 273.
+        for slot, late_day, expected in ((0, "2025-06-17", 489), (1, "2025-09-21", 981),
+                                         (2, "2025-12-16", 981), (3, "2026-03-17", 273)):
+            with self.subTest(late_day=late_day):
+                days = list(on_time)
+                days[slot] = late_day
+                self.assertEqual(self.interest(*days)["234C"], expected)
+
+    def test_presumptive_march_instalment_counts_16_march(self):
+        # 44AD profit 20L, tax 2,08,000, one instalment. 15 Mar 2026 was a
+        # Sunday: paid on the 16th it is on time, on the 17th 2,080 is due.
+        for day, expected in (("2026-03-16", 0), ("2026-03-17", 2_080)):
+            with self.subTest(day=day):
+                r = compute({"financial_year": "2025-26", "regime": "new", "business_regime": "new",
+                             "income": {"business_presumptive_income": 2_000_000,
+                                        "presumptive_section": "44AD"},
+                             "taxes_paid": {"advance_tax": [{"date": day, "amount": 208_000}]},
+                             "due_date": "2026-08-31", "filing_date": "2026-07-28"},
+                            today=date(2026, 7, 28))
+                self.assertEqual(r["new"]["interest_and_fees"]["234C"], expected)
+
+    def test_tax_year_2026_27_keeps_the_fifteenth(self):
+        # No utility exists for this year and none of its dates is a Sunday.
+        i = self.interest("2026-06-15", "2026-09-15", "2026-12-15", "2027-03-15", "2026-27", 2026)
+        self.assertEqual(i["234C"], 0)
+        self.assertFalse(any("counted through" in a for a in i["assumptions"]))
+        i = self.interest("2026-06-16", "2026-09-15", "2026-12-15", "2027-03-16", "2026-27", 2026)
+        self.assertEqual(i["234C"], 489 + 273)
+
+    def test_planning_targets_stay_on_the_statutory_dates(self):
+        r = compute({"financial_year": "2025-26", "purpose": "advance_tax", "regime": "new",
+                     "as_of_date": "2025-12-10", "income": {"other_sources": {"other": 1_500_000}}})
+        self.assertEqual([s["due_date"] for s in r["new"]["advance_tax"]["schedule"]],
+                         ["2025-06-15", "2025-09-15", "2025-12-15", "2026-03-15"])
+
+
 class TestStructure(unittest.TestCase):
     def test_comparison_present_and_consistent(self):
         r = compute({"income": {"salary": {"gross": 1_800_000}},

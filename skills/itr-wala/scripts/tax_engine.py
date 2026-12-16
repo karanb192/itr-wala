@@ -122,11 +122,6 @@ def _pos(x):
     return max(0.0, float(x or 0))
 
 
-def _rupees(x):
-    """Nearest whole rupee, half up: how the return form carries tax figures."""
-    return int(round(x, 8) + 0.5)
-
-
 def _paise(x):
     """Challan amounts can carry paise; whole rupees print as integers."""
     x = round(x, 2)
@@ -541,9 +536,6 @@ def _compute_regime(inp, regime_key, loss_order):
             "surcharge_marginal_relief": round(surcharge_relief),
             "cess": round(cess),
             "relief_89": round(relief_89),
-            # The return's whole-rupee figure. Interest is worked on this one;
-            # only the amount finally payable is rounded to ten (s.288B).
-            "net_tax_liability": _rupees(_pos(pre_relief - relief_89)),
             "total_tax_liability": total_liability,
         },
         "warnings": warnings,
@@ -668,7 +660,8 @@ def _ay2026_27_mixed_interest(comp, inp, credits, payments, filing):
     ratio = surcharge / tax["tax_after_rebate"] if tax["tax_after_rebate"] else 0
     rebate = tax["rebate_87a"] + tax["marginal_relief_87a"]
 
-    rupees = _rupees
+    def rupees(amount):
+        return int(round(amount, 8) + 0.5)
 
     def balance(income):
         before_cess = _pos(slab_tax(income, slabs) * (1 + ratio) - rebate)
@@ -745,8 +738,7 @@ def compute_interest_and_fee(comp, inp, today=None):
         key=lambda p: p[0])
 
     liability = comp["tax"]["total_tax_liability"]
-    owed = comp["tax"]["net_tax_liability"]
-    assessed_tax = _pos(owed - tds)  # for advance-tax purposes
+    assessed_tax = _pos(liability - tds)  # for advance-tax purposes
     net_payable = liability - tds - advance_total - self_asmt
 
     out = {"234A": 0, "234B": 0, "234C": 0, "234F": 0,
@@ -790,9 +782,9 @@ def compute_interest_and_fee(comp, inp, today=None):
         for cp_date, pct, months, safe_pct in checkpoints:
             if cp_date > filing:
                 continue  # installment not yet due on the computation date
-            required = _rupees(pct * assessed_tax)
+            required = pct * assessed_tax
             paid = paid_by(cp_date)
-            if safe_pct is not None and paid >= _rupees(safe_pct * assessed_tax):
+            if safe_pct is not None and paid >= safe_pct * assessed_tax:
                 continue  # safe harbour: 12%/36% paid by Q1/Q2
             if paid < required:
                 total_234c += _floor100(required - paid) * 0.01 * months
@@ -806,7 +798,7 @@ def compute_interest_and_fee(comp, inp, today=None):
     # to the fee and interest outstanding, and it keeps bearing interest.
     charge_234b = (assessed_tax >= ADVANCE_TAX_MIN and not senior_exempt
                    and advance_total < 0.90 * assessed_tax)
-    tax_due = _pos(owed - tds - advance_total)
+    tax_due = _pos(liability - tds - advance_total)
     charges_due, fee_due = out["234C"], out["234F"]
     months_a = months_b = 0
     allocation = []

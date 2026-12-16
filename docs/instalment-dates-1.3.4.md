@@ -15,12 +15,6 @@ interest into sections 234A and 234B through its payment split, so the final amo
 payable can fall by more than the 234C difference. Advance-tax plans keep the statutory
 dates, and so does Tax Year 2026-27.
 
-A second, smaller change applies to every return in both years. Interest is now worked
-on the whole-rupee net tax liability the return shows, with each instalment target
-rounded to the rupee, as the utility does. Only the amount finally payable is rounded
-to ₹10. This moves interest by a few rupees in either direction for some returns, and
-it decides the 12% and 36% safe harbours on the same figure the utility uses.
-
 ## Why these days
 
 The department's AY 2026-27 return utility counts a payment towards an instalment
@@ -48,14 +42,9 @@ Each row is pinned in `test_tax_engine.py` with the working in comments.
 | 44AD profit ₹20 lakh (tax ₹2,08,000), all paid on 16 March 2026 | ₹2,080 | ₹0 |
 | The same return paid on 17 March 2026 | ₹2,080 | ₹2,080 |
 | Other income ₹20 lakh (tax ₹2,08,000). ₹20,000 paid 20 September 2025, ₹1,88,000 paid 5 August 2026, filed 30 November | Final ₹27,540 | Final ₹26,900 |
-| Other income ₹15,00,020 (tax ₹1,09,203 before rounding to ₹1,09,200). ₹39,260 paid 13 June, ₹53 on 20 September, ₹69,888 on 15 December | ₹294 | ₹0 |
 
 Working for the first row under the old dates: ₹16,300 at 3% for June, ₹32,700 at 3%
 for September and ₹27,300 at 1% for March, which is ₹489, ₹981 and ₹273.
-
-In the last row ₹39,313 was paid by 20 September. That is 36% of ₹1,09,203, the figure
-the return shows, so the safe harbour is met. With ₹52 in place of ₹53 it is missed by a
-rupee and ₹294 is charged, in the utility and now in the engine.
 
 ## Checked against the department's utility
 
@@ -64,17 +53,27 @@ FY 2025-26 returns with advance tax paid within a few days of each instalment da
 
 | Formula | Returns compared | 1.3.3 differs by more than ₹5 | 1.3.4 identical | 1.3.4 within ₹5 |
 |---|---:|---:|---:|---:|
-| ITR-2, ordinary income | 3,428 | 915 | 3,425 | 3 |
-| ITR-4, 44AD profit up to ₹50 lakh | 455 | 25 | 319 | 136 |
+| ITR-2, ordinary income | 3,428 | 915 | 3,305 | 123 |
+| ITR-4, 44AD profit up to ₹50 lakh | 455 | 25 | 317 | 138 |
 
-No return differs by more than ₹5 in 1.3.4. The forms do not round alike. The ITR-2
-and ITR-3 formulas drop the part of a shortfall below ₹100 before charging interest,
-as the engine does. The ITR-1 and ITR-4 formulas charge on the exact shortfall, which
-is where the ITR-4 differences of a few rupees come from.
+No return differs by more than ₹5 in 1.3.4. What remains is rounding, which this
+version does not change. The engine works interest on the tax liability rounded to ₹10,
+and the utility carries it in whole rupees. The ITR-1 and ITR-4 formulas also charge on
+the exact shortfall, where the engine and the ITR-2 and ITR-3 formulas drop the part
+below ₹100.
 
-This compares one calculation component on returns with slab income only. It is not a
-full-return validation or a CPC outcome. Capital gains, dividends and winnings still
-need their timing checked, as `interest_and_fees.unverified` says.
+That rounding usually moves interest by a few rupees. At an edge it can decide a test.
+With tax of ₹1,09,203, the engine tests the 36% September safe harbour on ₹1,09,200,
+so a payment one rupee short of the utility's figure still passes and the utility
+charges ₹294 that the engine does not show. The ₹10,000 advance-tax threshold and the
+90% test for section 234B have the same edge. If your payments sit within a few rupees
+of one of those lines, rely on the utility's figure.
+
+This compares one calculation component on returns with slab income only. The utility's
+formula was given a liability built from the engine's own tax figures, so the comparison
+checks the dates and the instalment arithmetic, not the tax. It is not a full-return
+validation or a CPC outcome. Capital gains, dividends and winnings still need their
+timing checked, as `interest_and_fees.unverified` says.
 
 | File | SHA-256 |
 |---|---|

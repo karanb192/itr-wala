@@ -946,27 +946,6 @@ class TestInstalmentCutoffs(unittest.TestCase):
         self.assertTrue(any("16 Jun 2025, 20 Sep 2025, 15 Dec 2025, 16 Mar 2026" in a
                             for a in mixed["assumptions"]), mixed["assumptions"])
 
-    def test_safe_harbour_is_tested_on_the_whole_rupee_liability(self):
-        # Other income 15,00,020: tax 1,05,003, with cess 1,09,203.12. The
-        # return carries 1,09,203; only the amount payable is rounded to ten.
-        # 36% of 1,09,203 is 39,313. With 39,312 paid by 20 Sep the safe
-        # harbour is missed: 45% is 49,141, short by 9,829, so 9,800 x 3% =
-        # 294. One rupee more meets it. Tested on 1,09,200 both were safe.
-        def run(september):
-            return compute({"financial_year": "2025-26", "regime": "new",
-                            "income": {"other_sources": {"other": 1_500_020}},
-                            "taxes_paid": {"advance_tax": [
-                                {"date": "2025-06-13", "amount": 39_260},
-                                {"date": "2025-09-20", "amount": september},
-                                {"date": "2025-12-15", "amount": 69_888}]},
-                            "due_date": "2026-07-31", "filing_date": "2026-07-28"},
-                           today=date(2026, 7, 28))["new"]
-        r = run(52)
-        self.assertEqual((r["tax"]["net_tax_liability"], r["tax"]["total_tax_liability"]),
-                         (109_203, 109_200))
-        self.assertEqual(r["interest_and_fees"]["234C"], 294)
-        self.assertEqual(run(53)["interest_and_fees"]["234C"], 0)
-
     def test_a_september_payment_also_lowers_later_interest(self):
         # Tax 2,08,000; 20,000 paid 20 Sep 2025, 1,88,000 paid 5 Aug 2026,
         # filed 30 Nov against a 31 Jul due date. 234C: 31,200 x 3% +

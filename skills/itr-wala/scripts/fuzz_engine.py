@@ -405,7 +405,7 @@ def run_case(inp, bump_field, bump_delta):
                    for a in rows):
                 fail("11-payments", pre + "a payment does not split into charges, tax and excess")
             paid = inp.get("taxes_paid", {})
-            net = max(0, t["net_tax_liability"] - sum(paid.get(k, 0) for k in ("tds", "tcs"))
+            net = max(0, t["total_tax_liability"] - sum(paid.get(k, 0) for k in ("tds", "tcs"))
                       - sum(a["amount"] for a in paid.get("advance_tax", [])))
             if sum(a["to_tax"] for a in rows) > net + 0.011:
                 fail("11-payments", pre + "more applied to tax than was due")

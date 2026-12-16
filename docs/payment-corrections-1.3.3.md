@@ -1,6 +1,6 @@
 # Payment corrections in 1.3.3
 
-Recheck a saved result from version 1.3.2 or earlier if either row applies. Both
+Recheck a saved result from version 1.3.2 or earlier if any row applies. Both
 FY 2025-26 and FY 2026-27 are affected and both remain supported. A corrected
 result does not by itself mean a filed return needs revision: compare it with the
 return you filed and any processing intimation.
@@ -8,12 +8,15 @@ return you filed and any processing intimation.
 | Affected input | Previous behaviour | Correction |
 |---|---|---|
 | A self-assessment payment made in an earlier month than the return was filed, or one that did not cover interest and the late fee | The whole payment reduced tax, so interest stopped on that amount | The payment is adjusted towards the late fee, then interest charged up to that day, then tax. Tax left unpaid keeps bearing interest until filing |
-| A payment dated after the filing date | Counted as paid in that return | Refused by the validator and the engine. A return claims only tax paid by the day it is filed |
-| Form 16 components or the Form 16 gross total entered, with `salary.gross` left out | Salary taxed as zero with no error or warning | Refused for returns. An advance-tax plan gets a warning |
+| A payment dated after the filing date, or before the income year began | Counted as paid in that return | Refused by the validator and the engine. A return claims only tax paid from the start of its year to the day it is filed |
+| Form 16 components, the Form 16 gross total or Form 16 TDS entered, with `salary.gross` left out or zero | Salary taxed as zero, so the TDS showed as a refund, with no error or warning | Refused for returns. An advance-tax plan with no gross salary gets a warning |
 
 Earlier versions showed too little interest in the first row, never too much.
-A result is unchanged when there is no self-assessment payment, or when each
-payment covered the tax, interest and fee due on its own day.
+In the second and third rows they showed a refund, or too little payable, that
+the return could not claim. A result is unchanged when none of the three rows
+applies: no payment dated outside that window, gross salary entered wherever
+Form 16 figures are, and either no self-assessment payment or payments that each
+covered the tax, interest and fee due on their own day.
 
 ## Why the order matters
 
@@ -60,7 +63,7 @@ of that kind can exceed the ₹10 rounding tolerance, so reconcile it in the uti
 
 Instalment interest under section 234C still ignores when capital gains, dividends
 and winnings arose. Payments now meet that interest first, so when such income arose
-late in the year the overstatement carries into the later interest as well. The
+late in the year that interest may be overstated, and the later interest with it. The
 engine marks those results with `interest_and_fees.unverified` and a note.
 
 This compares one calculation component. It is not a full-return validation or a

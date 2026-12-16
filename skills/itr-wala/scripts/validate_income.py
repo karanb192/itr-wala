@@ -231,7 +231,8 @@ def check(inp, raw="", today=None):
             elif planning and as_of and date.fromisoformat(p["date"]) > as_of:
                 errors.append(f"taxes_paid.{field}[{i}].date: a future payment cannot "
                               "be counted as already paid on as_of_date")
-            elif field == "self_assessment" and end and date.fromisoformat(p["date"]) <= end:
+            elif (field == "self_assessment" and end
+                  and start <= date.fromisoformat(p["date"]) <= end):
                 warnings.append(f"taxes_paid.self_assessment[{i}].date {p['date']}: "
                                 "before the FY ended - self-assessment tax is normally "
                                 f"paid after {end.isoformat()}; double-check the challan")

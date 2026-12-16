@@ -404,10 +404,14 @@ def run_case(inp, bump_field, bump_delta):
             if any(abs(a["to_fee_and_interest"] + a["to_tax"] + a["excess"] - a["amount"]) > 0.011
                    for a in rows):
                 fail("11-payments", pre + "a payment does not split into charges, tax and excess")
-            net = max(0, t["total_tax_liability"] - sum(
-                inp.get("taxes_paid", {}).get(k, 0) for k in ("tds", "tcs")))
+            paid = inp.get("taxes_paid", {})
+            net = max(0, t["total_tax_liability"] - sum(paid.get(k, 0) for k in ("tds", "tcs"))
+                      - sum(a["amount"] for a in paid.get("advance_tax", [])))
             if sum(a["to_tax"] for a in rows) > net + 0.011:
                 fail("11-payments", pre + "more applied to tax than was due")
+            given = sorted(a["amount"] for a in paid.get("self_assessment", []) if a["amount"])
+            if sorted(a["amount"] for a in rows) != given:
+                fail("11-payments", pre + "allocation rows do not match the payments entered")
             if sum(a["to_fee_and_interest"] for a in rows) > fees["total_interest_and_fee"] + 0.011:
                 fail("11-payments", pre + "more applied to fee and interest than was charged")
         if t["surcharge_marginal_relief"] > t["surcharge"]:

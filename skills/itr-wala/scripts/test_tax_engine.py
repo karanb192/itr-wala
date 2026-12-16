@@ -829,12 +829,36 @@ class TestSelfAssessmentPayments(unittest.TestCase):
         tds_only = {"regime": "new", "taxes_paid": {"tds": 292_500},
                     "source_totals": {"form16_total_tds": 292_500},
                     "due_date": "2026-07-31", "filing_date": "2026-07-20"}
-        with self.assertRaisesRegex(ValueError, "salary.gross is missing"):
-            compute(tds_only)
+        for salary in ({}, {"income": {"salary": {"gross": 0}}}):
+            with self.assertRaisesRegex(ValueError, "salary.gross is missing or zero"):
+                compute({**tds_only, **salary})
         inp["income"]["salary"]["gross"] = 2_400_000
         r = compute(inp)
         self.assertEqual(new_liab(r), 292_500)
         self.assertEqual(r["new"]["interest_and_fees"]["final_payable_or_refund"], 0)
+
+    def test_payment_before_the_income_year_is_refused(self):
+        # A 30-Apr-2024 challan belongs to another year. Counting it turned
+        # 2,26,820 payable into a refund.
+        for fy, y in self.years():
+            inp = {"financial_year": fy, "regime": "new",
+                   "income": {"other_sources": {"other": 2_000_000}},
+                   "due_date": f"{y}-07-31", "filing_date": f"{y}-07-28"}
+            for field in ("self_assessment", "advance_tax"):
+                with self.subTest(fy=fy, field=field):
+                    early = {**inp, "taxes_paid": {field: [
+                        {"date": f"{y - 2}-04-30", "amount": 250_000}]}}
+                    with self.assertRaisesRegex(ValueError, "before FY " + fy):
+                        compute(early, today=date(y, 7, 28))
+
+    def test_null_filing_date_means_today_in_the_engine(self):
+        # The validator refuses a null filing_date; the engine reads it as
+        # omitted, and the payment window still applies.
+        inp = {"regime": "new", "filing_date": None,
+               "income": {"other_sources": {"other": 2_000_000}},
+               "taxes_paid": {"self_assessment": [{"date": "2026-07-10", "amount": 1_000}]}}
+        self.assertEqual(compute(inp)["new"]["interest_and_fees"]["payment_allocation"][0]["date"],
+                         "2026-07-10")
 
     def test_payment_after_default_filing_date_is_refused(self):
         inp = {"regime": "new", "income": {"other_sources": {"other": 2_000_000}},

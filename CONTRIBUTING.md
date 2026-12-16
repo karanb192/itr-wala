@@ -32,7 +32,8 @@ The fuzzer pins the default filing clock to 20 July after the selected income ye
 including cases with no filing date. Clock-boundary tests cover invalid contexts.
 Its ninth invariant derives advance-tax targets and payments from input fields.
 It also probes rejection of presumptive labels without income. Its eleventh invariant
-checks that each payment after the year splits exactly between charges and tax, and that
+checks that each payment after the year is reported once and splits exactly between charges,
+tax still due and excess, and that
 paying more on the same day never raises interest. Generated self-assessment payments are
 never dated after the filing date, because the validator refuses those. The validator suite
 runs a CLI case with a mocked 5 January 2027 clock; production has no clock override.

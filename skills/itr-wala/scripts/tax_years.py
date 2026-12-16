@@ -177,24 +177,25 @@ def context_errors(inp, today=None):
                                   "an updated return may be available, but this workflow does not support it")
             except ValueError:
                 errors.append(field + ": must be a real YYYY-MM-DD date")
-        errors.extend(_payments_after_filing(inp, today))
+        errors.extend(_payments_outside_return(inp, rules, today))
         errors.extend(_salary_without_gross(inp))
     return errors
 
 
 def _salary_without_gross(inp):
-    """Form 16 figures with no salary.gross would tax the salary as zero."""
+    """Form 16 figures with no salary, or a zero one, would tax it as zero."""
     income = inp.get("income")
     salary = income.get("salary") if isinstance(income, dict) else None
     salary = salary if isinstance(salary, dict) else {}
     totals = inp.get("source_totals")
     totals = totals if isinstance(totals, dict) else {}
-    if salary.get("gross") is not None:
+    gross = salary.get("gross")
+    if gross is not None and not (isinstance(gross, (int, float)) and gross == 0):
         return []
     seen = [salary.get(k) for k in ("form16_17_1", "form16_17_2", "form16_17_3")]
     seen += [totals.get("form16_gross_salary"), totals.get("form16_total_tds")]
     if any(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in seen):
-        return ["income.salary.gross is missing although Form 16 salary figures are present. "
+        return ["income.salary.gross is missing or zero although Form 16 figures are present. "
                 "Enter the Form 16 gross salary, 17(1)+17(2)+17(3); without it the salary "
                 "is taxed as zero"]
     return []
@@ -209,8 +210,8 @@ def _iso_date(raw):
         return None
 
 
-def _payments_after_filing(inp, today=None):
-    """A return can only claim tax paid by the day it is filed."""
+def _payments_outside_return(inp, rules, today=None):
+    """A return claims tax paid from the start of its year to its filing day."""
     if inp.get("filing_date") is not None:
         filing = _iso_date(inp["filing_date"])
         label = f"filing_date {filing}"
@@ -225,7 +226,10 @@ def _payments_after_filing(inp, today=None):
         rows = taxes.get(field)
         for i, row in enumerate(rows if isinstance(rows, list) else []):
             paid = _iso_date(row.get("date")) if isinstance(row, dict) else None
-            if paid and paid > filing:
+            if paid and paid < fy_dates(rules)[0]:
+                errors.append(f"taxes_paid.{field}[{i}].date {paid}: before FY {rules['fy']} "
+                              "began. A challan for another year cannot be claimed in this return")
+            elif paid and paid > filing:
                 errors.append(f"taxes_paid.{field}[{i}].date {paid}: after {label}. A return "
                               "can claim only tax paid on or before the day it is filed; "
                               "remove the payment or correct filing_date")

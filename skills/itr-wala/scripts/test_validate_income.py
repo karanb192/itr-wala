@@ -348,6 +348,24 @@ class TestDates(unittest.TestCase):
             today=date(2026, 12, 16))
         self.assertEqual(errors, [])
 
+    def test_payment_before_the_income_year_rejected(self):
+        base = {"financial_year": "2025-26", "filing_date": "2026-07-28"}
+        for field in ("self_assessment", "advance_tax"):
+            with self.subTest(field=field):
+                errors, _ = validator_check(
+                    {**base, "taxes_paid": {field: [{"date": "2024-04-30", "amount": 250_000}]}},
+                    today=date(2026, 7, 28))
+                self.assertTrue(has(errors, f"{field}[0].date 2024-04-30", "before FY 2025-26"),
+                                errors)
+
+    def test_null_filing_date_is_a_type_error_here(self):
+        # The engine reads null as omitted; this gate does not let it through.
+        errors, _ = validator_check(
+            {"filing_date": None,
+             "taxes_paid": {"self_assessment": [{"date": "2026-07-10", "amount": 1}]}},
+            today=date(2026, 7, 20))
+        self.assertTrue(has(errors, "filing_date", "must be a string"), errors)
+
     def test_payment_after_default_filing_date_rejected(self):
         errors, _ = validator_check(
             {"taxes_paid": {"self_assessment": [{"date": "2026-07-21", "amount": 1}]}},
@@ -551,12 +569,15 @@ class TestMissingOperands(unittest.TestCase):
                          {"source_totals": {"form16_gross_salary": 2_400_000}},
                          {"income": {"salary": {"form16_17_2": 1}},
                           "source_totals": {"form26as_total_tds": 292_500}},
-                         {"source_totals": {"form16_total_tds": 292_500}}):
+                         {"source_totals": {"form16_total_tds": 292_500}},
+                         {"income": {"salary": {"gross": 0}},
+                          "source_totals": {"form16_total_tds": 292_500,
+                                            "form26as_total_tds": 292_500}}):
             with self.subTest(evidence=evidence):
                 inp = {"financial_year": "2025-26", "filing_date": "2026-07-28",
                        "taxes_paid": {"tds": 292_500}, **evidence}
                 errors, _ = validator_check(inp, today=date(2026, 7, 28))
-                self.assertTrue(has(errors, "income.salary.gross is missing"), errors)
+                self.assertTrue(has(errors, "income.salary.gross is missing or zero"), errors)
         ok = {"financial_year": "2025-26", "filing_date": "2026-07-28",
               "income": {"salary": {"gross": 2_400_000, "form16_17_1": 2_400_000}},
               "source_totals": {"form16_gross_salary": 2_400_000}}

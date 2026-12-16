@@ -839,8 +839,8 @@ def compute_interest_and_fee(comp, inp, today=None):
         out["unverified"] = ["234C_income_timing"]
         comp["warnings"].append(
             f"Instalment interest ({section(inp, 'deferment_interest')}) is charged as if capital gains, "
-            "dividends and winnings arose before the first instalment. If they arose later it is "
-            "overstated, and so is any later interest that follows from applying payments to it first. "
+            "dividends and winnings arose before the first instalment. If they arose later it may be "
+            "overstated, and so may any later interest that follows from applying payments to it first. "
             "Reconcile interest in the official utility with the dates the income arose before paying.")
     if any(a["to_fee_and_interest"] and a["tax_still_unpaid"] for a in allocation):
         out["assumptions"].append(

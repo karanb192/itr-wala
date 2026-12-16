@@ -321,7 +321,7 @@ def compute_regime(inp, regime_key, rebate_test=None):
     if regime_key == "old" and chosen["heads"]["house_property"]["capital_gains_setoff"]:
         for order in itertools.permutations(("111a", "112a", "112")):
             candidate = _compute_regime(inp, regime_key, order, rebate_test)
-            if candidate["tax"]["total_tax_liability"] < chosen["tax"]["total_tax_liability"]:
+            if candidate["tax"]["net_tax_liability"] < chosen["tax"]["net_tax_liability"]:
                 chosen = candidate
     return chosen
 
@@ -1010,7 +1010,7 @@ def compute(inp, today=None):
             _report_other_rebate_reading(comp, inp, rules, purpose, today)
         credits = (inp.get("expected_tax_credits", inp.get("taxes_paid") or {})
                    if purpose == "advance_tax" else inp.get("taxes_paid") or {})
-        net_advance = comp["tax"]["total_tax_liability"] - _pos(credits.get("tds")) - _pos(credits.get("tcs"))
+        net_advance = comp["tax"]["net_tax_liability"] - _pos(credits.get("tds")) - _pos(credits.get("tcs"))
         if mixed_presumptive and (net_advance >= ADVANCE_TAX_MIN
                                   or comp.get("interest_and_fees", {}).get("234C_method")):
             evidence = ("AY 2026-27 official utility calculation components charge early-quarter "

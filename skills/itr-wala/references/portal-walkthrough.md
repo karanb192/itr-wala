@@ -56,7 +56,7 @@ Common Upload Level Validation errors and their fixes:
 
 - **"Nature of employer" blank**: mandatory dropdown in Schedule Salary - set "Others" for private-sector employment (pick the matching government category otherwise).
 - **Blank Rs 0 perquisite / profit-in-lieu rows**: auto-created s.17(2)/17(3) rows with empty mandatory dropdowns fail validation - delete the empty rows rather than filling them.
-- **Presumptive income > 0 but Part A-BS Sl.No 6 empty** (ITR-3/4 with 44AD/44ADA): fill the no-books balance sheet at item 6 with a positive cash balance (net presumptive profit is a defensible figure; debtors/creditors/stock may be 0). Disclosure only - tax is unchanged.
+- **Presumptive income > 0 but the financial particulars are empty** (ITR-3 Part A-BS no-books item 6; ITR-4 fields E11 to E25, where sundry creditors, inventories, sundry debtors, balance with banks and cash-in-hand are mandatory): ask the user for the actual figures as on 31 March of the income year and enter those. A true figure can be 0. Presumptive profit is not a cash balance: never enter it, or any other derived number, as cash or bank balance. If the user does not know a balance, stop until they have it from bank statements or their records. Disclosure only - tax is unchanged. Source: [notified ITR-4 form, Notification 45/2026](https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification%20No.45_2026.pdf).
 - **Refund but bank account not pre-validated**: pre-validate under Profile -> My Bank Account and nominate it for refund; PAN-Aadhaar-bank name mismatches also block refund credit.
 
 Fix, re-validate, repeat until 0 errors. Never suppress a defect by inventing a value - every fix must be a true fact about the user.

@@ -31,7 +31,7 @@ One number per income head, each tied to a source document. Never accept a figur
 - TIS carries only category totals - **no payer identities** - which also makes it the safest AIS-family document to work from when a user wants identities kept out of the extraction.
 
 ### 2. Form 26AS - Tax Credit Statement
-- WHAT: every TDS/TCS entry against the PAN, with deductor TAN and section (192 salary, 194A interest, 194C contract, 194J professional, 194S VDA…), plus advance/self-assessment tax challans.
+- WHAT: every TDS/TCS entry against the PAN, with deductor TAN and section (192 salary, 194A interest, 194C contract, 194J professional, 194S VDA…). From AY 2023-24 it shows only TDS/TCS: advance and self-assessment tax the user paid is in AIS and on the challan receipts ([AIS FAQ, Q-6](https://www.incometax.gov.in/iec/foportal/ais-faq)).
 - WHERE: e-filing portal → **e-File → Income Tax Returns → View Form 26AS** → redirects to TRACES → download (PDF/text).
 - WHY: the ONLY document against which TDS credit may be claimed. Feeds `taxes_paid.tds` and `source_totals.form26as_total_tds`. The validator hard-errors if TDS claimed exceeds the 26AS total.
 - **The text export arrives as a ZipCrypto zip.** Do NOT tell a macOS user to double-click it: Archive Utility mishandles legacy ZipCrypto and reports a wrong password for a *correct* password, which reads as user error and wastes a lot of time. Use `scripts/unzip_26as.py` - it prompts for PAN and DOB without echoing, tries the known password shapes (DOB alone; PAN+DOB in either case), and verifies the output is readable text before declaring success. Python's `zipfile` reads ZipCrypto natively; an AES-encrypted zip would need `7z` instead.
@@ -59,7 +59,7 @@ One number per income head, each tied to a source document. Never accept a figur
 - WHY: feeds `deductions.*`. Never enter a deduction without a proof document or the user's explicit confirmation that proof exists.
 
 ### 8. Tax payment challans
-- WHAT: counterfoils for any advance tax / self-assessment tax paid (CIN, **date**, amount). Also visible in 26AS/AIS.
+- WHAT: counterfoils for any advance tax / self-assessment tax paid (CIN, **date**, amount). Also visible in AIS, not in 26AS.
 - WHY: feeds `taxes_paid.advance_tax` / `self_assessment` - the engine needs the DATE of each payment to compute s.234B/234C interest correctly.
 
 ## Timing: AIS is dynamic
@@ -72,7 +72,7 @@ AIS/26AS keep filling in after year-end - Q4 TDS filings land after May 31, and 
 2. **TDS claimed must reconcile to 26AS.** Claiming more than the 26AS total is a validator ERROR and a guaranteed CPC mismatch. Small gaps vs Form 16/AIS (multiple deductors, timing) must be explained before filing.
 3. **AIS-visible income must be declared** - even if the user "forgot" it or disputes remembering it. Omitting income the department can already see is under-reporting territory (s.270A penalty exposure). The validator hard-errors when AIS interest/dividends exceed what the return reports.
 4. **Income missing from AIS must STILL be declared.** A small bank below the reporting threshold, a foreign platform payout - absence from AIS is not permission to omit. Tax is on actual income, not on what got reported.
-5. **A 26AS TDS entry implies income exists somewhere.** Find the corresponding receipt and put it in the right head; never claim the TDS credit while dropping the income.
+5. **A 26AS TDS entry usually means income exists somewhere.** Find the corresponding receipt and put it in the right head; never claim the TDS credit while dropping the income. The exception is s.194N, tax deducted on cash withdrawals: the withdrawal is not income ([s.198, second proviso](https://wm.incometaxindia.gov.in/w/section-198-63)), so claim the credit and add nothing. It does rule out ITR-1.
 6. **AIS entry the user says is genuinely wrong** (duplicate, joint-account attribution, not theirs): do not silently drop it - the user should submit a response through the **AIS feedback mechanism** on the AIS portal (per-entry "feedback" option), then declare the correct figure. Record the discrepancy and the feedback submitted.
 7. **De-duplicate before totalling**: the same payout seen by two reporters, the same FD interest reported twice after a bank merger, the same MF redemption in broker + CAMS. And check gross vs net: AIS interest entries are sometimes net of TDS while the taxable figure is gross.
 8. **Foreign-platform money received in INR in India** is ordinarily Indian-source business/professional income for a resident - not "foreign income" merely because the payer is abroad. Cross-tie payout totals to bank credits. Any genuine foreign asset (RSUs, foreign brokerage) forces Schedule FA → at least ITR-2, and is a stop-and-escalate.

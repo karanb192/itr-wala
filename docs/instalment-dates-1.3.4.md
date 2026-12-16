@@ -68,7 +68,7 @@ so a payment one rupee short of the utility's figure still passes and the utilit
 charges ₹294 that the engine does not show. Version 1.3.4 marks such a result: when
 advance tax paid by June or September is within ₹5 of the 12% or 36% line, the output
 lists `234C_safe_harbour_edge` under `interest_and_fees.unverified` and warns that the
-utility's figure decides. On 6,000 generated returns placed on those lines, every one of
+utility's figure decides. On 5,929 generated returns placed on those lines, every one of
 the 326 where the engine and the ITR-2 formula differed by more than ₹5 carried the mark.
 
 The ₹10,000 advance-tax threshold and the 90% test for section 234B have the same edge

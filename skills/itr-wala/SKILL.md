@@ -237,6 +237,13 @@ Rs. 5 of the 12% or 36% safe-harbour line. The engine and the utility round the 
 differently, so the utility can charge instalment interest where the result shows none,
 or the reverse. Say so, and have the user take the utility's figure before paying.
 
+If the new regime's `tax.rebate_limit_alternative` appears, the Rs. 12,00,000 rebate
+limit has two readings for this return. Show both annual-tax figures, say which one
+the result uses and relay the engine's rebate warning in full. Never drop the second
+figure or choose between them for the user. When `comparison.rebate_reading_decides`
+is true the two readings point to different regimes: present the comparison as
+provisional. See [the rebate note](https://github.com/karanb192/itr-wala/blob/main/docs/rebate-correction.md).
+
 Also check each regime's `input_verification_required`. Missing employer-NPS salary
 basis or employer type, and missing business-regime election history, make that
 computation provisional. Obtain the evidence, fill the documented fields and rerun

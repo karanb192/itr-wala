@@ -320,7 +320,7 @@ def compute_regime(inp, regime_key, rebate_test=None):
     return chosen
 
 
-def _compute_regime(inp, regime_key, loss_order, rebate_test="total_income"):
+def _compute_regime(inp, regime_key, loss_order, rebate_test):
     warnings = []
     age = inp.get("age_category", "regular")
     if regime_key == "new":

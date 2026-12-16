@@ -70,6 +70,15 @@ also distinguishes these two legal years.
 
 ## Existing-user calculation correction
 
+**Version 1.3.5 leads with the department's rebate figure for FY 2025-26.** In the new
+regime, with capital gains, crypto gains or winnings on top of other income between
+₹4 lakh and about ₹12.7 lakh, the department's AY 2026-27 utilities compute less tax
+than versions 1.3.0 to 1.3.4 showed, by ₹62,400 in the illustrated case. Version 1.3.5
+shows the department's figure and prints the higher one beside it, because no court
+has settled which is right. The earlier advice to pay the difference and file a
+revised return is withdrawn. Tax Year 2026-27 estimates keep the higher figure and
+show the lower beside it. See [both figures, the evidence and what to check](docs/rebate-correction.md).
+
 **Version 1.3.4 uses the three instalment cutoffs of the department's utility.** Recheck
 a FY 2025-26 return if advance tax was paid on 16 June 2025, between 16 and 20 September
 2025, or on 16 March 2026. Earlier versions showed instalment interest that the utility
@@ -89,16 +98,12 @@ claims. Slab-income rounding also changes some results by ₹10.
 The [affected-input guide](docs/calculation-corrections-1.3.1.md) explains the fixes,
 provisional results and how to check an older return.
 
-Any install before 1.3.0, including plugins 1.2.0 and 1.2.1 or unversioned
-clone/skills.sh installs, could understate FY 2025-26 new-regime tax. Recheck if
-you had special-rate gains or winnings, total income above ₹12 lakh, and a rebate
-or marginal relief in the old output. This includes slab income above ₹12 lakh
-in the marginal-relief band. Old computation JSON calls the engine 1.2.0. The correction adds ₹62,400 in the illustrated
-no-surcharge case and more when surcharge applies, before any resulting interest.
-Update using [the instructions for your install route](docs/rebate-correction.md#update-your-existing-install), then recompute and compare with
-your filed return and any processing intimation. See the [affected-input examples
-and next steps](docs/rebate-correction.md). A model-independent engine can still
-contain bugs; the tests do not replace review.
+Installs before 1.3.0, including plugins 1.2.0 and 1.2.1 or unversioned
+clone/skills.sh installs, showed the lower rebate figure with no warning. Old
+computation JSON calls the engine 1.2.0. Update using
+[the instructions for your install route](docs/rebate-correction.md#update-your-existing-install),
+then recompute and compare with your filed return and any processing intimation.
+A model-independent engine can still contain bugs; the tests do not replace review.
 
 ## Why this exists
 
@@ -117,7 +122,7 @@ itr-wala splits the work the way it should be split:
 
 The math is defended in three layers, all shipped in the repo and run in CI on every commit:
 
-1. **128 tax tests** covering hand-derived rupee expectations and output guards: rebates on total income including special gains, marginal relief, both-year rate goldens, surcharge and loss set-off, challan dates, payments applied to fee and interest before tax, expected credits, senior exemption and mixed presumptive income.
+1. **133 tax tests** covering hand-derived rupee expectations and output guards: both readings of the new-regime rebate limit, marginal relief, both-year rate goldens, surcharge and loss set-off, challan dates, payments applied to fee and interest before tax, expected credits, senior exemption and mixed presumptive income.
 2. **141 validator tests** reject malformed, mistyped, PAN-bearing or wrong-year inputs, forecasts mixed into returns, payments dated after the filing date or the planning date, and Form 16 figures with no gross salary entered.
 3. **A property-based fuzzer** (`scripts/fuzz_engine.py`) checks determinism, rounding, cess, component totals, comparisons, income monotonicity, payment targets and how each payment splits between charges, tax still due and excess. CI runs 3,000 cases for each year/purpose combination, 12,000 per Python version. The 1.3.0 engine passed a 360,000-case sweep (90,000 per combination, seed 42). The earlier FY 2025-26 release also underwent its 350,000+ case sweep.
 

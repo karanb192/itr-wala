@@ -17,10 +17,16 @@ YEARS = {
         # towards each instalment. 15 June 2025 and 15 March 2026 were Sundays.
         "instalment_cutoffs": (date(2025, 6, 16), date(2025, 9, 20),
                                date(2025, 12, 15), date(2026, 3, 16)),
+        # The section tests the new-regime rebate limit on total income. The
+        # department's AY 2026-27 utility leaves special-rate income out of
+        # the test. The engine leads with the first and reports the second.
+        "rebate_limit_test": "total_income",
+        "utility_rebate_limit_test": "slab_income",
     },
     "2026-27": {
         "fy": "2026-27", "ay": None, "tax_year": "2026-27",
         "act": "Income-tax Act, 2025", "start_year": 2026,
+        "rebate_limit_test": "total_income",
         "sections": {"rebate": "156", "regime": "202", "return": "263",
                      "advance_tax": "408", "late_interest": "423",
                      "advance_interest": "424", "deferment_interest": "425",

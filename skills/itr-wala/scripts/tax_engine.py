@@ -309,17 +309,18 @@ def allowed_deductions(inp, regime_key, heads, warnings):
 # Core per-regime computation
 # ---------------------------------------------------------------------------
 
-def compute_regime(inp, regime_key):
-    chosen = _compute_regime(inp, regime_key, ("111a", "112a", "112"))
+def compute_regime(inp, regime_key, rebate_test=None):
+    rebate_test = rebate_test or year_rules(inp)["rebate_limit_test"]
+    chosen = _compute_regime(inp, regime_key, ("111a", "112a", "112"), rebate_test)
     if regime_key == "old" and chosen["heads"]["house_property"]["capital_gains_setoff"]:
         for order in itertools.permutations(("111a", "112a", "112")):
-            candidate = _compute_regime(inp, regime_key, order)
+            candidate = _compute_regime(inp, regime_key, order, rebate_test)
             if candidate["tax"]["total_tax_liability"] < chosen["tax"]["total_tax_liability"]:
                 chosen = candidate
     return chosen
 
 
-def _compute_regime(inp, regime_key, loss_order):
+def _compute_regime(inp, regime_key, loss_order, rebate_test="total_income"):
     warnings = []
     age = inp.get("age_category", "regular")
     if regime_key == "new":
@@ -435,11 +436,16 @@ def _compute_regime(inp, regime_key, loss_order):
         tax_special = sum(s["tax"] for s in specials)
         rebate, mr87a, notes = 0.0, 0.0, []
         if regime_key == "new":
-            if total_income <= NEW_REGIME["rebate_87a_limit"]:
+            # "total_income" follows the words of the section. "slab_income"
+            # is how the department's AY 2026-27 utility tests the limit:
+            # special-rate income and its tax are left out of the test.
+            on_total = rebate_test == "total_income"
+            tested = total_income if on_total else slab_income
+            if tested <= NEW_REGIME["rebate_87a_limit"]:
                 rebate = min(tax_slab, NEW_REGIME["rebate_87a_max"])
             else:
-                excess = total_income - NEW_REGIME["rebate_87a_limit"]
-                mr87a = min(tax_slab, _pos(tax_slab + tax_special - excess))
+                excess = tested - NEW_REGIME["rebate_87a_limit"]
+                mr87a = min(tax_slab, _pos(tax_slab + (tax_special if on_total else 0) - excess))
         else:
             if total_income <= OLD_REGIME["rebate_87a_limit"]:
                 # The FA 2025 special-rate denial amended only the new-regime
@@ -486,6 +492,7 @@ def _compute_regime(inp, regime_key, loss_order):
     slab_only_relief = (min(tax_slab, 60_000) if slab_income <= 1_200_000
                         else _pos(tax_slab - (slab_income - 1_200_000)))
     if (regime_key == "new" and special_total_net > 0 and total_income > 1_200_000
+            and rebate_test == "total_income"
             and rebate + marginal_relief_87a < slab_only_relief):
         warnings.append(f"{section(inp, 'rebate')}: special-rate income takes total income above "
                         "12,00,000, reducing or removing the slab-tax rebate or marginal relief. Include this "
@@ -691,6 +698,37 @@ def _ay2026_27_mixed_interest(comp, inp, credits, payments, filing):
         shortfall = _pos(rupees(base * percent / 100) - paid)
         interest += _floor100(shortfall) // 100 * months
     return interest, True
+
+
+REBATE_LIMIT_TESTS = {
+    "total_income": ("total income, special-rate income included", "the words of section {rebate}"),
+    "slab_income": ("income without special-rate income", "the department's AY 2026-27 return utility"),
+}
+
+
+def _report_other_rebate_reading(comp, inp, rules):
+    """Where the year's utility tests the rebate limit differently from the
+    figure the engine leads with, report the other figure beside it."""
+    lead, other = rules["rebate_limit_test"], rules.get("utility_rebate_limit_test")
+    if not other or other == lead:
+        return
+    tax = compute_regime(inp, "new", "slab_income" if lead == "total_income" else "total_income")["tax"]
+    if tax["total_tax_liability"] == comp["tax"]["total_tax_liability"]:
+        return
+    section_no = section(inp, "rebate")
+    tested_on, source = (text.format(rebate=section_no) for text in REBATE_LIMIT_TESTS[
+        "slab_income" if lead == "total_income" else "total_income"])
+    lead_on, lead_source = (text.format(rebate=section_no) for text in REBATE_LIMIT_TESTS[lead])
+    comp["tax"]["rebate_limit_alternative"] = {
+        "limit_tested_on": tested_on, "source": source,
+        "rebate_87a": tax["rebate_87a"], "marginal_relief_87a": tax["marginal_relief_87a"],
+        "total_tax_liability": tax["total_tax_liability"],
+        "difference": comp["tax"]["total_tax_liability"] - tax["total_tax_liability"]}
+    comp["warnings"].append(
+        f"Rebate ({section_no}): this result tests the Rs. 12,00,000 limit on {lead_on}, following "
+        f"{lead_source}. Tested on {tested_on}, following {source}, the annual tax is "
+        f"Rs. {tax['total_tax_liability']:,}. Interest, the amount payable and the regime comparison "
+        "use the first figure. Reconcile the two before paying, revising a return or choosing a regime.")
 
 
 def compute_interest_and_fee(comp, inp, today=None):
@@ -921,6 +959,8 @@ def compute(inp, today=None):
     regimes = ("new", "old") if want == "both" else (want,)
     for rk in regimes:
         comp = compute_regime(inp, rk)
+        if rk == "new":
+            _report_other_rebate_reading(comp, inp, rules)
         checks = []
         salary = inp.get("income", {}).get("salary") or {}
         if _pos((inp.get("deductions") or {}).get("80ccd_2")):
@@ -1009,7 +1049,8 @@ def compute(inp, today=None):
             "savings": abs(n - o),
             "eligibility_locked": bool(business_regime or belated_lock),
             "conditional": bool(result.get("verification_required")) or any(
-                result[rk].get("input_verification_required") for rk in regimes),
+                result[rk].get("input_verification_required")
+                or "rebate_limit_alternative" in result[rk]["tax"] for rk in regimes),
             "note": note,
         }
     return result
@@ -1116,6 +1157,10 @@ def render_table(result):
             add("  INPUT VERIFICATION REQUIRED: " + check)
         if c.get("input_verification_required"):
             add("  Provisional figures: resolve these checks before filing or payment.")
+        other = t.get("rebate_limit_alternative")
+        if other:
+            add(f"  REBATE LIMIT: Rs. {_fmt(other['total_tax_liability'])} when the limit is tested on "
+                f"{other['limit_tested_on']} ({other['source']}). Reconcile before paying.")
         amount("Gross total income", c['gross_total_income'])
         amount("Deductions", c['deductions_total'])
         amount("Total income", c['total_income'])

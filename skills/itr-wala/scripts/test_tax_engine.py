@@ -879,6 +879,75 @@ class TestSelfAssessmentPayments(unittest.TestCase):
                         compute({**inp, "taxes_paid": {field: [{"date": bad, "amount": 250_000}]}})
 
 
+class TestRebateLimitReadings(unittest.TestCase):
+    """The new-regime rebate limit read two ways. The lead figure tests
+    12,00,000 on total income. The other tests it on income without
+    special-rate income, as the department's AY 2026-27 utility does; its
+    expected values are that utility's own figures for the same returns."""
+
+    @staticmethod
+    def run_case(net_salary, extra, year="2025-26"):
+        income = {"salary": {"gross": net_salary + 75_000}}
+        income.update(extra)
+        return compute({"financial_year": year, "regime": "both", "income": income,
+                        "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                       today=date(2026, 7, 28))
+
+    def test_other_reading_matches_the_utility(self):
+        # Net salary 12,00,000: slab tax 60,000, fully rebated on the
+        # utility's reading, so only the special-rate tax and its cess stay.
+        #   112A gain 2,00,000: (2,00,000 - 1,25,000) x 12.5% = 9,375, + 4% = 9,750
+        #   112A gain 1,00,000: inside the 1,25,000 exemption = 0
+        #   111A gain 20,000 x 20% = 4,000, + 4% = 4,160
+        #   112 gain 2,00,000 x 12.5% = 25,000, + 4% = 26,000
+        #   VDA 1,00,000 x 30% = 30,000, + 4% = 31,200
+        #   winnings 50,000 x 30% = 15,000, + 4% = 15,600
+        # Net salary 12,10,000: slab tax 61,500 less marginal relief 51,500
+        # leaves 10,000 (the income above 12,00,000).
+        #   + 112A 9,375 = 19,375, + 4% = 20,150
+        #   + 111A 4,000 = 14,000, + 4% = 14,560
+        cases = (
+            (1_200_000, {"capital_gains": {"ltcg_112a": 200_000}}, 72_150, 9_750),
+            (1_200_000, {"capital_gains": {"ltcg_112a": 100_000}}, 62_400, 0),
+            (1_200_000, {"capital_gains": {"stcg_111a": 20_000}}, 20_800, 4_160),
+            (1_200_000, {"capital_gains": {"ltcg_other": 200_000}}, 88_400, 26_000),
+            (1_200_000, {"capital_gains": {"vda": 100_000}}, 93_600, 31_200),
+            (1_200_000, {"other_sources": {"winnings": 50_000}}, 52_000, 15_600),
+            (1_210_000, {"capital_gains": {"ltcg_112a": 200_000}}, 73_710, 20_150),
+            (1_210_000, {"capital_gains": {"stcg_111a": 20_000}}, 31_200, 14_560),
+        )
+        for net_salary, extra, lead, other in cases:
+            with self.subTest(net_salary=net_salary, extra=extra):
+                result = self.run_case(net_salary, extra)
+                tax = result["new"]["tax"]
+                self.assertEqual(tax["total_tax_liability"], lead)
+                self.assertEqual(tax["rebate_limit_alternative"]["total_tax_liability"], other)
+                self.assertEqual(tax["rebate_limit_alternative"]["difference"], lead - other)
+                self.assertEqual(tax["rebate_limit_alternative"]["limit_tested_on"],
+                                 "income without special-rate income")
+                self.assertTrue(result["comparison"]["conditional"])
+                self.assertTrue(any("Reconcile the two before paying" in w
+                                    for w in result["new"]["warnings"]))
+                self.assertNotIn("rebate_limit_alternative", result["old"]["tax"])
+
+    def test_no_second_figure_when_the_readings_agree(self):
+        for net_salary, extra in ((1_200_000, {}), (1_000_000, {"capital_gains": {"ltcg_112a": 100_000}}),
+                                  (2_000_000, {"capital_gains": {"stcg_111a": 200_000}})):
+            with self.subTest(net_salary=net_salary, extra=extra):
+                result = self.run_case(net_salary, extra)
+                self.assertNotIn("rebate_limit_alternative", result["new"]["tax"])
+                self.assertFalse(any("Reconcile the two" in w for w in result["new"]["warnings"]))
+
+    def test_tax_year_2026_27_has_no_utility_figure(self):
+        # No utility exists for this year; the section's wording is used alone.
+        result = compute({"financial_year": "2026-27", "regime": "new", "purpose": "advance_tax",
+                          "as_of_date": "2026-06-01",
+                          "income": {"salary": {"gross": 1_275_000},
+                                     "capital_gains": {"ltcg_112a": 200_000}}})
+        self.assertEqual(result["new"]["tax"]["total_tax_liability"], 72_150)
+        self.assertNotIn("rebate_limit_alternative", result["new"]["tax"])
+
+
 class TestInstalmentCutoffs(unittest.TestCase):
     """Interest on a FY 2025-26 return counts payments through the days the
     department's AY 2026-27 utility uses: 16 Jun, 20 Sep, 15 Dec, 16 Mar."""

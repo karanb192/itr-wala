@@ -9,11 +9,17 @@ on any of these days.
 | 16 to 20 September 2025 | Late for the September instalment | On time |
 | 16 March 2026 | Late for the March instalment, including the single instalment for 44AD and 44ADA | On time |
 
-Earlier versions charged instalment interest (section 234C) on those payments. The
-corrected figure is lower or the same, never higher. Version 1.3.3 could also carry
-the extra interest into section 234B through its payment split, so the final amount
-payable can fall by more than the 234C difference. Tax Year 2026-27 is unchanged, and
-so are advance-tax plans, which keep the statutory dates.
+Earlier versions charged instalment interest (section 234C) on those payments. Counting
+them as on time only lowers that interest. Version 1.3.3 could also carry the extra
+interest into sections 234A and 234B through its payment split, so the final amount
+payable can fall by more than the 234C difference. Advance-tax plans keep the statutory
+dates, and so does Tax Year 2026-27.
+
+A second, smaller change applies to every return in both years. Interest is now worked
+on the whole-rupee net tax liability the return shows, with each instalment target
+rounded to the rupee, as the utility does. Only the amount finally payable is rounded
+to ₹10. This moves interest by a few rupees in either direction for some returns, and
+it decides the 12% and 36% safe harbours on the same figure the utility uses.
 
 ## Why these days
 
@@ -41,24 +47,30 @@ Each row is pinned in `test_tax_engine.py` with the working in comments.
 | The same return with the June payment made on 17 June | ₹1,743 | ₹489 |
 | 44AD profit ₹20 lakh (tax ₹2,08,000), all paid on 16 March 2026 | ₹2,080 | ₹0 |
 | The same return paid on 17 March 2026 | ₹2,080 | ₹2,080 |
+| Other income ₹20 lakh (tax ₹2,08,000). ₹20,000 paid 20 September 2025, ₹1,88,000 paid 5 August 2026, filed 30 November | Final ₹27,540 | Final ₹26,900 |
+| Other income ₹15,00,020 (tax ₹1,09,203 before rounding to ₹1,09,200). ₹39,260 paid 13 June, ₹53 on 20 September, ₹69,888 on 15 December | ₹294 | ₹0 |
 
 Working for the first row under the old dates: ₹16,300 at 3% for June, ₹32,700 at 3%
 for September and ₹27,300 at 1% for March, which is ₹489, ₹981 and ₹273.
+
+In the last row ₹39,313 was paid by 20 September. That is 36% of ₹1,09,203, the figure
+the return shows, so the safe harbour is met. With ₹52 in place of ₹53 it is missed by a
+rupee and ₹294 is charged, in the utility and now in the engine.
 
 ## Checked against the department's utility
 
 The utility's own section 234C formulas were run unmodified on 4,000 generated
 FY 2025-26 returns with advance tax paid within a few days of each instalment date.
 
-| Formula | Returns compared | 1.3.3 differs by more than ₹5 | 1.3.4 differs by more than ₹5 |
-|---|---:|---:|---:|
-| ITR-2, ordinary income | 3,428 | 915 | 0 |
-| ITR-4, 44AD profit up to ₹50 lakh | 455 | 25 | 0 |
+| Formula | Returns compared | 1.3.3 differs by more than ₹5 | 1.3.4 identical | 1.3.4 within ₹5 |
+|---|---:|---:|---:|---:|
+| ITR-2, ordinary income | 3,428 | 915 | 3,425 | 3 |
+| ITR-4, 44AD profit up to ₹50 lakh | 455 | 25 | 319 | 136 |
 
-The differences that remain are rounding. The utility does not round the shortfall
-down to ₹100 before charging interest, and it starts from the whole-rupee liability
-where the engine starts from the figure rounded to ₹10. In 1.3.4 the two agree exactly
-in 3,622 of the 3,883 returns and within ₹5 in the rest.
+No return differs by more than ₹5 in 1.3.4. The forms do not round alike. The ITR-2
+and ITR-3 formulas drop the part of a shortfall below ₹100 before charging interest,
+as the engine does. The ITR-1 and ITR-4 formulas charge on the exact shortfall, which
+is where the ITR-4 differences of a few rupees come from.
 
 This compares one calculation component on returns with slab income only. It is not a
 full-return validation or a CPC outcome. Capital gains, dividends and winnings still
@@ -76,5 +88,5 @@ The formulas are the `Formula` entries whose key ends in `IntrstPayUs234C`.
 
 1. Preserve the original input and output. Update through your [existing install route](rebate-correction.md#update-your-existing-install); new computation JSON identifies engine `1.3.4` or later.
 2. Keep the original `financial_year`, filing date and challan dates.
-3. Recompute and compare the interest with the filed return and any intimation. The assumptions in `interest_and_fees` name the days used.
-4. The return you filed was computed by the portal, which used these days. If you paid interest on this tool's earlier estimate, any excess shows there as a refund. An old estimate from this tool does not prove an overpayment.
+3. Recompute. The assumptions in `interest_and_fees` name the days that calculation used.
+4. Compare the interest, the tax credits and the amount payable with the return you filed and any intimation. An old estimate from this tool does not prove an overpayment, and this comparison does not establish how a filed return was processed.

@@ -122,6 +122,11 @@ def _pos(x):
     return max(0.0, float(x or 0))
 
 
+def _rupees(x):
+    """Nearest whole rupee, half up: how the return form carries tax figures."""
+    return int(round(x, 8) + 0.5)
+
+
 def _paise(x):
     """Challan amounts can carry paise; whole rupees print as integers."""
     x = round(x, 2)
@@ -536,6 +541,9 @@ def _compute_regime(inp, regime_key, loss_order):
             "surcharge_marginal_relief": round(surcharge_relief),
             "cess": round(cess),
             "relief_89": round(relief_89),
+            # The return's whole-rupee figure. Interest is worked on this one;
+            # only the amount finally payable is rounded to ten (s.288B).
+            "net_tax_liability": _rupees(_pos(pre_relief - relief_89)),
             "total_tax_liability": total_liability,
         },
         "warnings": warnings,
@@ -660,8 +668,7 @@ def _ay2026_27_mixed_interest(comp, inp, credits, payments, filing):
     ratio = surcharge / tax["tax_after_rebate"] if tax["tax_after_rebate"] else 0
     rebate = tax["rebate_87a"] + tax["marginal_relief_87a"]
 
-    def rupees(amount):
-        return int(round(amount, 8) + 0.5)
+    rupees = _rupees
 
     def balance(income):
         before_cess = _pos(slab_tax(income, slabs) * (1 + ratio) - rebate)
@@ -738,7 +745,8 @@ def compute_interest_and_fee(comp, inp, today=None):
         key=lambda p: p[0])
 
     liability = comp["tax"]["total_tax_liability"]
-    assessed_tax = _pos(liability - tds)  # for advance-tax purposes
+    owed = comp["tax"]["net_tax_liability"]
+    assessed_tax = _pos(owed - tds)  # for advance-tax purposes
     net_payable = liability - tds - advance_total - self_asmt
 
     out = {"234A": 0, "234B": 0, "234C": 0, "234F": 0,
@@ -768,24 +776,23 @@ def compute_interest_and_fee(comp, inp, today=None):
             out["234C_method"] = "ay2026_27_itr3_component"
             out["assumptions"].append("AY 2026-27 ITR-3 component estimate: quarterly interest "
                                       "on ordinary income, with presumptive profit included in March.")
+            out["assumptions"].append(_cutoff_note(advance_schedule(rules, as_charged=True)))
     elif assessed_tax >= ADVANCE_TAX_MIN and not senior_exempt:
         checkpoints = advance_schedule(rules, presumptive, as_charged=True)
         if presumptive:
             out["assumptions"].append("Eligible presumptive income: single 100% advance-tax "
                                       f"installment by 15 Mar ({section(inp, 'deferment_interest')}).")
         if "instalment_cutoffs" in rules:
-            days = ", ".join(f"{d.day} {d:%b %Y}" for d in rules["instalment_cutoffs"])
-            out["assumptions"].append(f"Instalment payments are counted through {days}, the days "
-                                      "the department's return utility uses for this year.")
+            out["assumptions"].append(_cutoff_note(checkpoints))
         paid_by = lambda d: sum(_pos(a.get("amount")) for a in advance_list
                                 if (_parse_date(a.get("date")) or filing) <= d)
         total_234c = 0.0
         for cp_date, pct, months, safe_pct in checkpoints:
             if cp_date > filing:
                 continue  # installment not yet due on the computation date
-            required = pct * assessed_tax
+            required = _rupees(pct * assessed_tax)
             paid = paid_by(cp_date)
-            if safe_pct is not None and paid >= safe_pct * assessed_tax:
+            if safe_pct is not None and paid >= _rupees(safe_pct * assessed_tax):
                 continue  # safe harbour: 12%/36% paid by Q1/Q2
             if paid < required:
                 total_234c += _floor100(required - paid) * 0.01 * months
@@ -799,7 +806,7 @@ def compute_interest_and_fee(comp, inp, today=None):
     # to the fee and interest outstanding, and it keeps bearing interest.
     charge_234b = (assessed_tax >= ADVANCE_TAX_MIN and not senior_exempt
                    and advance_total < 0.90 * assessed_tax)
-    tax_due = _pos(liability - tds - advance_total)
+    tax_due = _pos(owed - tds - advance_total)
     charges_due, fee_due = out["234C"], out["234F"]
     months_a = months_b = 0
     allocation = []
@@ -855,6 +862,12 @@ def compute_interest_and_fee(comp, inp, today=None):
     final = net_payable + out["total_interest_and_fee"]
     out["final_payable_or_refund"] = (-1 if final < 0 else 1) * _r10(abs(final))  # s.288B
     return out
+
+
+def _cutoff_note(checkpoints):
+    days = ", ".join(f"{d.day} {d:%b %Y}" for d, *_ in checkpoints)
+    return (f"Instalment payments are counted through {days}, as the department's return "
+            "utility does for this year.")
 
 
 def _parse_date(s):

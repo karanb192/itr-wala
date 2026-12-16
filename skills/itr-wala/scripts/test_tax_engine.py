@@ -928,6 +928,62 @@ class TestInstalmentCutoffs(unittest.TestCase):
                             today=date(2026, 7, 28))
                 self.assertEqual(r["new"]["interest_and_fees"]["234C"], expected)
 
+    def test_assumption_names_the_days_that_calculation_used(self):
+        single = compute({"financial_year": "2025-26", "regime": "new", "business_regime": "new",
+                          "income": {"business_presumptive_income": 2_000_000,
+                                     "presumptive_section": "44AD"},
+                          "due_date": "2026-08-31", "filing_date": "2026-07-28"},
+                         today=date(2026, 7, 28))["new"]["interest_and_fees"]["assumptions"]
+        self.assertTrue(any(a.startswith("Instalment payments are counted through 16 Mar 2026,")
+                            for a in single), single)
+        mixed = compute({"financial_year": "2025-26", "regime": "new", "business_regime": "new",
+                         "income": {"salary": {"gross": 1_500_000},
+                                    "business_presumptive_income": 800_000,
+                                    "presumptive_section": "44AD"},
+                         "due_date": "2026-08-31", "filing_date": "2026-07-28"},
+                        today=date(2026, 7, 28))["new"]["interest_and_fees"]
+        self.assertEqual(mixed["234C_method"], "ay2026_27_itr3_component")
+        self.assertTrue(any("16 Jun 2025, 20 Sep 2025, 15 Dec 2025, 16 Mar 2026" in a
+                            for a in mixed["assumptions"]), mixed["assumptions"])
+
+    def test_safe_harbour_is_tested_on_the_whole_rupee_liability(self):
+        # Other income 15,00,020: tax 1,05,003, with cess 1,09,203.12. The
+        # return carries 1,09,203; only the amount payable is rounded to ten.
+        # 36% of 1,09,203 is 39,313. With 39,312 paid by 20 Sep the safe
+        # harbour is missed: 45% is 49,141, short by 9,829, so 9,800 x 3% =
+        # 294. One rupee more meets it. Tested on 1,09,200 both were safe.
+        def run(september):
+            return compute({"financial_year": "2025-26", "regime": "new",
+                            "income": {"other_sources": {"other": 1_500_020}},
+                            "taxes_paid": {"advance_tax": [
+                                {"date": "2025-06-13", "amount": 39_260},
+                                {"date": "2025-09-20", "amount": september},
+                                {"date": "2025-12-15", "amount": 69_888}]},
+                            "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                           today=date(2026, 7, 28))["new"]
+        r = run(52)
+        self.assertEqual((r["tax"]["net_tax_liability"], r["tax"]["total_tax_liability"]),
+                         (109_203, 109_200))
+        self.assertEqual(r["interest_and_fees"]["234C"], 294)
+        self.assertEqual(run(53)["interest_and_fees"]["234C"], 0)
+
+    def test_a_september_payment_also_lowers_later_interest(self):
+        # Tax 2,08,000; 20,000 paid 20 Sep 2025, 1,88,000 paid 5 Aug 2026,
+        # filed 30 Nov against a 31 Jul due date. 234C: 31,200 x 3% +
+        # 73,600 x 3% + 1,36,000 x 3% + 1,88,000 x 1% = 936 + 2,208 + 4,080
+        # + 1,880 = 9,104 (with the 15th, September was 93,600 x 3% and the
+        # total 9,704). On 5 Aug the fee 5,000, August 234A 1,880 and 234B
+        # Apr..Aug 9,400 join it: 25,384 is met first and stays unpaid as
+        # tax. Sep..Nov add 3 x 253 to each of 234A and 234B.
+        r = compute({"financial_year": "2025-26", "regime": "new",
+                     "income": {"other_sources": {"other": 2_000_000}},
+                     "taxes_paid": {"advance_tax": [{"date": "2025-09-20", "amount": 20_000}],
+                                    "self_assessment": [{"date": "2026-08-05", "amount": 188_000}]},
+                     "due_date": "2026-07-31", "filing_date": "2026-11-30"},
+                    today=date(2026, 11, 30))["new"]["interest_and_fees"]
+        self.assertEqual((r["234A"], r["234B"], r["234C"], r["234F"]), (2_639, 10_159, 9_104, 5_000))
+        self.assertEqual(r["final_payable_or_refund"], 26_900)
+
     def test_tax_year_2026_27_keeps_the_fifteenth(self):
         # No utility exists for this year and none of its dates is a Sunday.
         i = self.interest("2026-06-15", "2026-09-15", "2026-12-15", "2027-03-15", "2026-27", 2026)

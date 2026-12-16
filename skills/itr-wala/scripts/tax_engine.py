@@ -102,6 +102,9 @@ FEE_234F_LOW = 1_000          # if total income <= 5L
 FEE_234F_INCOME_CUTOFF = 500_000
 
 ADVANCE_TAX_MIN = 10_000      # below this net liability, no 234B/234C
+# The 12%/36% lines are tested on tax rounded to ten; the department's utility
+# carries whole rupees, so its line can sit this many rupees either side.
+SAFE_HARBOUR_ROUNDING = 5
 
 
 def _r10(x):
@@ -759,6 +762,7 @@ def compute_interest_and_fee(comp, inp, today=None):
     if filing > due and comp["gross_total_income"] > comp["basic_exemption"]:
         out["234F"] = FEE_234F_LOW if comp["total_income"] <= FEE_234F_INCOME_CUTOFF else FEE_234F_HIGH
 
+    harbour_edge = []
     presumptive = single_presumptive_instalment(inp)
     component = (_ay2026_27_mixed_interest(comp, inp, tds, advance_list, filing)
                  if presumptive else None)
@@ -784,6 +788,9 @@ def compute_interest_and_fee(comp, inp, today=None):
                 continue  # installment not yet due on the computation date
             required = pct * assessed_tax
             paid = paid_by(cp_date)
+            if (safe_pct is not None and paid < required
+                    and abs(paid - safe_pct * assessed_tax) <= SAFE_HARBOUR_ROUNDING):
+                harbour_edge.append(f"{cp_date:%B} ({safe_pct:.0%})")
             if safe_pct is not None and paid >= safe_pct * assessed_tax:
                 continue  # safe harbour: 12%/36% paid by Q1/Q2
             if paid < required:
@@ -843,6 +850,14 @@ def compute_interest_and_fee(comp, inp, today=None):
             "dividends and winnings arose before the first instalment. If they arose later it may be "
             "overstated, and so may any later interest that follows from applying payments to it first. "
             "Reconcile interest in the official utility with the dates the income arose before paying.")
+    if harbour_edge:
+        out.setdefault("unverified", []).append("234C_safe_harbour_edge")
+        comp["warnings"].append(
+            f"Advance tax paid by the {' and '.join(harbour_edge)} instalment is within "
+            f"Rs. {SAFE_HARBOUR_ROUNDING} of the safe-harbour line ({section(inp, 'deferment_interest')}). "
+            "The engine tests that line on tax rounded to Rs. 10 and the department's utility on "
+            "whole rupees, so the utility can charge instalment interest where this result shows "
+            "none, or the reverse. Take the utility's figure before paying.")
     if any(a["to_fee_and_interest"] and a["tax_still_unpaid"] for a in allocation):
         out["assumptions"].append(
             f"Payments after the year were applied to the fee and interest first, then to tax "

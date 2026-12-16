@@ -946,6 +946,34 @@ class TestInstalmentCutoffs(unittest.TestCase):
         self.assertTrue(any("16 Jun 2025, 20 Sep 2025, 15 Dec 2025, 16 Mar 2026" in a
                             for a in mixed["assumptions"]), mixed["assumptions"])
 
+    def test_a_payment_on_the_safe_harbour_line_is_flagged(self):
+        # Other income 15,00,020: tax 1,05,003, with cess 1,09,203.12, carried
+        # here as 1,09,200. 36% of that is 39,312, exactly what 39,260 + 52
+        # comes to by 20 Sep, so no instalment interest shows. The utility
+        # tests 36% of 1,09,203 = 39,313 and charges 9,800 x 3% = 294, so the
+        # result carries a flag. Paid on 21 Sep the 52 misses September on any
+        # figure: 45% of 1,09,200 is 49,140, short by 9,880, 9,800 x 3% = 294.
+        def run(day, amount):
+            return compute({"financial_year": "2025-26", "regime": "new",
+                            "income": {"other_sources": {"other": 1_500_020}},
+                            "taxes_paid": {"advance_tax": [
+                                {"date": "2025-06-13", "amount": 39_260},
+                                {"date": day, "amount": amount},
+                                {"date": "2025-12-15", "amount": 69_888}]},
+                            "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                           today=date(2026, 7, 28))["new"]
+        on_line = run("2025-09-20", 52)
+        self.assertEqual(on_line["interest_and_fees"]["234C"], 0)
+        self.assertEqual(on_line["interest_and_fees"]["unverified"], ["234C_safe_harbour_edge"])
+        self.assertTrue(any("September (36%) instalment is within Rs. 5" in w
+                            for w in on_line["warnings"]), on_line["warnings"])
+        for day, amount, interest in (("2025-09-21", 52, 294), ("2025-09-20", 60, 0),
+                                      ("2025-09-20", 40, 294)):
+            clear = run(day, amount)
+            self.assertEqual(clear["interest_and_fees"]["234C"], interest)
+            self.assertNotIn("unverified", clear["interest_and_fees"])
+            self.assertFalse(any("safe-harbour line" in w for w in clear["warnings"]))
+
     def test_a_september_payment_also_lowers_later_interest(self):
         # Tax 2,08,000; 20,000 paid 20 Sep 2025, 1,88,000 paid 5 Aug 2026,
         # filed 30 Nov against a 31 Jul due date. 234C: 31,200 x 3% +

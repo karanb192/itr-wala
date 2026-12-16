@@ -693,8 +693,53 @@ class TestSelfAssessmentPayments(unittest.TestCase):
                 self.assertEqual(i["final_payable_or_refund"], 12_960)
                 self.assertEqual(i["payment_allocation"], [
                     {"date": f"{y}-04-30", "amount": 208_000, "to_fee_and_interest": 12_584,
-                     "to_tax": 195_416, "tax_still_unpaid": 12_584}])
+                     "to_tax": 195_416, "excess": 0, "tax_still_unpaid": 12_584}])
                 self.assertTrue(any("payment_allocation" in a for a in i["assumptions"]))
+
+    def test_may_payment_of_bare_tax(self):
+        # The third example in docs/payment-corrections-1.3.3.md. Tax 1,09,200
+        # paid 20-May, filed 28-Jul against a 31-Jul due date. Charged by
+        # 20-May: 234C 5,511 + 234B Apr..May 2,184 = 7,695, so tax of 7,695
+        # stays unpaid; Jun..Jul on 7,600 adds 152. Payable 7,847 -> 7,850.
+        r = compute({"regime": "new", "income": {"other_sources": {"other": 1_500_000}},
+                     "taxes_paid": {"self_assessment": [
+                         {"date": "2026-05-20", "amount": 109_200}]},
+                     "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                    today=date(2026, 7, 28))
+        i = r["new"]["interest_and_fees"]
+        self.assertEqual((i["234B"], i["234C"]), (2_336, 5_511))
+        self.assertEqual(i["final_payable_or_refund"], 7_850)
+
+    def test_overpayment_is_reported_as_excess_not_tax(self):
+        # Tax 2,08,000; 2,50,000 paid 30-Apr. Charges 12,584 (234C 10,504 +
+        # April 234B 2,080), tax 2,08,000, and 29,416 is refundable.
+        r = compute({"regime": "new", "income": {"other_sources": {"other": 2_000_000}},
+                     "taxes_paid": {"self_assessment": [
+                         {"date": "2026-04-30", "amount": 250_000}]},
+                     "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                    today=date(2026, 7, 28))
+        i = r["new"]["interest_and_fees"]
+        self.assertEqual(i["payment_allocation"], [
+            {"date": "2026-04-30", "amount": 250_000, "to_fee_and_interest": 12_584,
+             "to_tax": 208_000, "excess": 29_416, "tax_still_unpaid": 0}])
+        self.assertEqual(i["final_payable_or_refund"], -29_420)
+
+    def test_late_arising_income_marks_interest_unverified(self):
+        # 234C treats a February share sale as if it arose before June, and
+        # payments now meet that interest first, so the figures that follow
+        # from it carry a flag until the utility has been checked.
+        inp = {"regime": "new", "income": {"other_sources": {"other": 2_000_000},
+                                           "capital_gains": {"stcg_111a": 1_000_000}},
+               "taxes_paid": {"advance_tax": [{"date": "2026-03-10", "amount": 208_000}],
+                              "self_assessment": [{"date": "2026-04-30", "amount": 208_000}]},
+               "due_date": "2026-07-31", "filing_date": "2026-07-28"}
+        r = compute(inp, today=date(2026, 7, 28))["new"]
+        self.assertEqual(r["interest_and_fees"]["unverified"], ["234C_income_timing"])
+        self.assertTrue(any("arose later" in w for w in r["warnings"]))
+        del inp["income"]["capital_gains"]
+        r = compute(inp, today=date(2026, 7, 28))["new"]
+        self.assertNotIn("unverified", r["interest_and_fees"])
+        self.assertFalse(any("arose later" in w for w in r["warnings"]))
 
     def test_payment_before_due_date_does_not_meet_a_later_fee(self):
         # Tax 2,08,000 paid 20-Jul (before the 31-Jul due date), return filed
@@ -778,6 +823,14 @@ class TestSelfAssessmentPayments(unittest.TestCase):
                "taxes_paid": {"tds": 292_500}, "due_date": "2026-07-31", "filing_date": "2026-07-20"}
         with self.assertRaisesRegex(ValueError, "salary.gross is missing"):
             compute(inp)
+        inp["income"]["salary"]["gross"] = None
+        with self.assertRaisesRegex(ValueError, "salary.gross is missing"):
+            compute(inp)
+        tds_only = {"regime": "new", "taxes_paid": {"tds": 292_500},
+                    "source_totals": {"form16_total_tds": 292_500},
+                    "due_date": "2026-07-31", "filing_date": "2026-07-20"}
+        with self.assertRaisesRegex(ValueError, "salary.gross is missing"):
+            compute(tds_only)
         inp["income"]["salary"]["gross"] = 2_400_000
         r = compute(inp)
         self.assertEqual(new_liab(r), 292_500)
@@ -786,8 +839,20 @@ class TestSelfAssessmentPayments(unittest.TestCase):
     def test_payment_after_default_filing_date_is_refused(self):
         inp = {"regime": "new", "income": {"other_sources": {"other": 2_000_000}},
                "taxes_paid": {"self_assessment": [{"date": "2026-07-21", "amount": 1_000}]}}
-        with self.assertRaisesRegex(ValueError, "default filing_date"):
-            compute(inp)
+        for filing in ({}, {"filing_date": None}):
+            with self.assertRaisesRegex(ValueError, "default filing_date"):
+                compute({**inp, **filing})
+
+    def test_payment_date_in_another_format_is_refused(self):
+        # Python 3.11+ reads 20261210 as a date; the engine must not, or a
+        # December challan slips past the filing-date check on some versions.
+        inp = {"regime": "new", "income": {"other_sources": {"other": 2_000_000}},
+               "due_date": "2026-07-31", "filing_date": "2026-07-28"}
+        for field in ("self_assessment", "advance_tax"):
+            for bad in ("20261210", "10-12-2026", 20261210):
+                with self.subTest(field=field, bad=bad):
+                    with self.assertRaisesRegex(ValueError, "must be YYYY-MM-DD"):
+                        compute({**inp, "taxes_paid": {field: [{"date": bad, "amount": 250_000}]}})
 
 
 class TestStructure(unittest.TestCase):

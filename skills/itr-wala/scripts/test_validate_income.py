@@ -550,7 +550,8 @@ class TestMissingOperands(unittest.TestCase):
         for evidence in ({"income": {"salary": {"form16_17_1": 2_400_000}}},
                          {"source_totals": {"form16_gross_salary": 2_400_000}},
                          {"income": {"salary": {"form16_17_2": 1}},
-                          "source_totals": {"form26as_total_tds": 292_500}}):
+                          "source_totals": {"form26as_total_tds": 292_500}},
+                         {"source_totals": {"form16_total_tds": 292_500}}):
             with self.subTest(evidence=evidence):
                 inp = {"financial_year": "2025-26", "filing_date": "2026-07-28",
                        "taxes_paid": {"tds": 292_500}, **evidence}

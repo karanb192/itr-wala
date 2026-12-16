@@ -309,8 +309,9 @@ def check(inp, raw="", today=None):
         if abs(st["form16_gross_salary"] - sal["gross"]) > 1:
             errors.append(f"salary.gross ({sal['gross']:,.0f}) != Form 16 gross salary "
                           f"({st['form16_gross_salary']:,.0f})")
-    if planning and "gross" not in sal and any(
-            _is_num(x) and x > 0 for x in parts + [st.get("form16_gross_salary")]):
+    if planning and sal.get("gross") is None and any(
+            _is_num(x) and x > 0 for x in parts + [st.get("form16_gross_salary"),
+                                                   st.get("form16_total_tds")]):
         warnings.append("income.salary.gross is missing although Form 16 salary figures are "
                         "present: this plan taxes no salary. Enter the full-year salary forecast, "
                         "or 0 if there is none.")

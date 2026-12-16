@@ -27,8 +27,9 @@ resident-individual computation:
   9  Advance-tax credits, eligibility, statutory schedule, dated payments and
      next unpaid target reconcile independently with the input.
  10  A presumptive label without positive presumptive income is rejected.
- 11  Payments after the year: each one splits exactly into fee-and-interest
-     and tax, never more to charges than were charged; paying more on the
+ 11  Payments after the year: each one splits exactly into fee-and-interest,
+     tax and excess, never more to charges than were charged or to tax than
+     was due; paying more on the
      same day never raises interest and lowers the final figure by at least
      the extra amount (one s.288B quantum of tolerance).
 
@@ -400,8 +401,13 @@ def run_case(inp, bump_field, bump_delta):
                 fail("9-advance-plan", pre + "input-derived plan mismatch: " + ", ".join(mismatches))
         if fees:                                               # invariant 11
             rows = fees.get("payment_allocation", [])
-            if any(abs(a["to_fee_and_interest"] + a["to_tax"] - a["amount"]) > 0.011 for a in rows):
-                fail("11-payments", pre + "a payment does not split into charges and tax")
+            if any(abs(a["to_fee_and_interest"] + a["to_tax"] + a["excess"] - a["amount"]) > 0.011
+                   for a in rows):
+                fail("11-payments", pre + "a payment does not split into charges, tax and excess")
+            net = max(0, t["total_tax_liability"] - sum(
+                inp.get("taxes_paid", {}).get(k, 0) for k in ("tds", "tcs")))
+            if sum(a["to_tax"] for a in rows) > net + 0.011:
+                fail("11-payments", pre + "more applied to tax than was due")
             if sum(a["to_fee_and_interest"] for a in rows) > fees["total_interest_and_fee"] + 0.011:
                 fail("11-payments", pre + "more applied to fee and interest than was charged")
         if t["surcharge_marginal_relief"] > t["surcharge"]:

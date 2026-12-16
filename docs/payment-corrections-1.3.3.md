@@ -31,13 +31,13 @@ the tax. It clears the interest and the fee first, and that much tax stays unpai
 
 Fictional FY 2025-26 returns, new regime, no tax deducted at source, no advance tax,
 due date 31 July 2026. "Final" is the amount still payable when the return is filed.
-The first three are pinned in `test_tax_engine.py` with the working in comments.
+Each row is pinned in `test_tax_engine.py` with the working in comments.
 
 | Input | 1.3.2 | 1.3.3 |
 |---|---:|---:|
 | Interest income ₹20 lakh (tax ₹2,08,000). ₹2,08,000 paid 30 April, filed 28 July | Final ₹12,580 | Final ₹12,960 |
 | Salary ₹20,75,000 (tax ₹2,08,000). ₹2,08,000 paid 5 August, filed 30 November | Final ₹27,980 | Final ₹29,660 |
-| Other income ₹15 lakh (tax ₹1,09,200). ₹1,09,200 paid 20 July, filed 10 September | Final ₹9,880 | Final ₹10,080 |
+| Other income ₹15 lakh (tax ₹1,09,200). ₹1,09,200 paid 20 May, filed 28 July | Final ₹7,700 | Final ₹7,850 |
 | Interest income ₹20 lakh, filed 28 July, with a ₹2,08,000 challan dated 10 December entered | Final ₹18,820 | Refused. Without that challan the final is ₹2,26,820 |
 | Form 16 salary ₹24 lakh and TDS ₹2,92,500, `salary.gross` left out | Refund ₹2,92,500 | Refused. With gross salary entered: tax ₹2,92,500, nothing payable |
 
@@ -55,7 +55,13 @@ due date 31 July 2026, up to four self-assessment payments each) the engine's 23
 equals that formula in every case and its 234A in all but two. Version 1.3.2 differed
 in 474 and 284 cases. In the two remaining cases 234B is not chargeable, yet the
 utility's 234A formula still lets notional 234B interest absorb payments; the engine
-follows the statute there and is a few rupees lower.
+follows the statute there and is lower by ₹96 in one case and ₹2 in the other. A gap
+of that kind can exceed the ₹10 rounding tolerance, so reconcile it in the utility.
+
+Instalment interest under section 234C still ignores when capital gains, dividends
+and winnings arose. Payments now meet that interest first, so when such income arose
+late in the year the overstatement carries into the later interest as well. The
+engine marks those results with `interest_and_fees.unverified` and a note.
 
 This compares one calculation component. It is not a full-return validation or a
 CPC outcome, and the TY 2026-27 utility is not yet available to compare.
@@ -74,5 +80,5 @@ The formulas are the `Formula` entries for
 1. Preserve the original input and output. Update through your [existing install route](rebate-correction.md#update-your-existing-install); new computation JSON identifies engine `1.3.3` or later.
 2. Keep the original `financial_year`, filing date and challan dates. Do not substitute today's date for a historical return.
 3. Remove any challan dated after the filing date; it belongs to a later demand or a revised return, not to this one.
-4. Recompute. `interest_and_fees.payment_allocation` shows how each challan was split and how much tax stayed unpaid.
+4. Recompute. `interest_and_fees.payment_allocation` shows how each challan was split, how much tax stayed unpaid and any excess.
 5. Compare with the filed return and any intimation. If interest was short-paid and no intimation has asked for it, reconcile the amount in the official utility or with a CA before paying.

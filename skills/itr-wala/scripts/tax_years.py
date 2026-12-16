@@ -189,10 +189,10 @@ def _salary_without_gross(inp):
     salary = salary if isinstance(salary, dict) else {}
     totals = inp.get("source_totals")
     totals = totals if isinstance(totals, dict) else {}
-    if "gross" in salary:
+    if salary.get("gross") is not None:
         return []
     seen = [salary.get(k) for k in ("form16_17_1", "form16_17_2", "form16_17_3")]
-    seen.append(totals.get("form16_gross_salary"))
+    seen += [totals.get("form16_gross_salary"), totals.get("form16_total_tds")]
     if any(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in seen):
         return ["income.salary.gross is missing although Form 16 salary figures are present. "
                 "Enter the Form 16 gross salary, 17(1)+17(2)+17(3); without it the salary "
@@ -211,7 +211,7 @@ def _iso_date(raw):
 
 def _payments_after_filing(inp, today=None):
     """A return can only claim tax paid by the day it is filed."""
-    if "filing_date" in inp:
+    if inp.get("filing_date") is not None:
         filing = _iso_date(inp["filing_date"])
         label = f"filing_date {filing}"
     else:

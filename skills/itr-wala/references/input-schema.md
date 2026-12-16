@@ -79,7 +79,7 @@ This example triggers one expected validator warning (TDS claimed 3,55,000 diffe
 | `age_category` | slab/80TTB/advance-tax age band | DOB | wrong band changes old slabs, 80TTB, 234B/C waiver |
 | `residential_status` | informational gate | user | anything non-resident → stop; engine can't file it |
 | `due_date` | original statutory due date, ISO | taxpayer status and verified notification | Return only. Defaults to July 31 of the following year without business, August 31 with presumptive income. Confirm extensions; never copy dates between FYs |
-| `salary.gross` | 17(1)+17(2)+17(3) total | Form 16 Part B | gross, not "taxable salary"; standard deduction (75,000 new / 50,000 old) is engine-applied. Never omit it when Form 16 figures are entered: a return with `form16_17_*` or `form16_gross_salary` and no `gross` is refused, because the salary would be taxed as zero |
+| `salary.gross` | 17(1)+17(2)+17(3) total | Form 16 Part B | gross, not "taxable salary"; standard deduction (75,000 new / 50,000 old) is engine-applied. Never omit it when Form 16 figures are entered: a return with `form16_17_*`, `form16_gross_salary` or `form16_total_tds` and no `gross` is refused, because the salary would be taxed as zero |
 | `salary.form16_17_1/2/3` | the three components | Form 16 Part B | optional but recommended; validator enforces sum == `gross` |
 | `salary.exempt_allowances` | s.10 exempt HRA/LTA etc. | Form 16 Part B annexure | old regime only; engine ignores + warns in new. Do NOT put gratuity/leave encashment here - those go in `exempt_retirement` |
 | `salary.exempt_retirement` | gratuity 10(10), commuted pension 10(10A), leave encashment 10(10AA), retrenchment 10(10B), VRS 10(10C) | Form 16 Part B s.10 annexure | exempt in BOTH regimes - these survive s.115BAC; engine deducts before the standard deduction |
@@ -104,7 +104,7 @@ This example triggers one expected validator warning (TDS claimed 3,55,000 diffe
 | `deductions.80ccd_2` | employer NPS contribution | Form 16 plus payslips | valid in BOTH regimes; supply `basic_plus_da` and `employer_type` so the engine applies the correct percentage |
 | `deductions.80tta_ttb` | savings-interest deduction | - | best OMITTED: engine auto-derives from the interest fields and applies 10,000/50,000 caps |
 | `taxes_paid.tds` / `tcs` | total TDS/TCS, all deductors | 26AS | claim from 26AS, not Form 16 alone; validator errors if claim exceeds the 26AS total |
-| `taxes_paid.advance_tax[]` / `self_assessment[]` | `{date: "YYYY-MM-DD", amount}` per challan | challan receipts (CIN) | dates are load-bearing: they decide 234A/234B/234C. A payment dated after `filing_date` is refused. A self-assessment payment settles the late fee and interest first, then tax; the output's `interest_and_fees.payment_allocation` shows the split |
+| `taxes_paid.advance_tax[]` / `self_assessment[]` | `{date: "YYYY-MM-DD", amount}` per challan | challan receipts (CIN) | dates are load-bearing: they decide 234A/234B/234C. A payment dated after `filing_date` is refused. A self-assessment payment settles the late fee and interest first, then tax; the output's `interest_and_fees.payment_allocation` shows the split, with anything beyond the tax as `excess` |
 
 ## Tricky placements
 

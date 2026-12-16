@@ -716,6 +716,10 @@ def compute_interest_and_fee(comp, inp, today=None):
     # Advance tax is only what was paid within the FY (s.211). Payments dated
     # outside the window (or undated) still count as tax paid, but for the
     # 234A/B/C tests they behave like self-assessment payments.
+    for field in ("advance_tax", "self_assessment"):
+        for i, a in enumerate(taxes.get(field) or []):
+            if a.get("date") is not None and _parse_date(a["date"]) is None:
+                raise ValueError(f"taxes_paid.{field}[{i}].date must be YYYY-MM-DD")
     advance_list, stray_advance = [], []
     for a in (taxes.get("advance_tax") or []):
         d = _parse_date(a.get("date"))
@@ -817,15 +821,27 @@ def compute_interest_and_fee(comp, inp, today=None):
         # Nothing is chargeable before the year ends, so an earlier payment
         # is all tax.
         to_charges = min(amt, charges_due) if pdate > fy_end else 0.0
+        to_tax = min(amt - to_charges, tax_due)
         charges_due -= to_charges
-        tax_due = _pos(tax_due - (amt - to_charges))
+        tax_due -= to_tax
         if amt:
             allocation.append({"date": pdate.isoformat(), "amount": _paise(amt),
                                "to_fee_and_interest": _paise(to_charges),
-                               "to_tax": _paise(amt - to_charges),
+                               "to_tax": _paise(to_tax),
+                               "excess": _paise(amt - to_charges - to_tax),
                                "tax_still_unpaid": _paise(tax_due)})
     if allocation:
         out["payment_allocation"] = allocation
+    heads = comp["heads"]
+    timed = (any(heads["capital_gains"].values()) or heads["other_sources"]["dividends"]
+             or heads["other_sources"]["winnings"])
+    if out["234C"] and timed and out.get("234C_method") is None:
+        out["unverified"] = ["234C_income_timing"]
+        comp["warnings"].append(
+            f"Instalment interest ({section(inp, 'deferment_interest')}) is charged as if capital gains, "
+            "dividends and winnings arose before the first instalment. If they arose later it is "
+            "overstated, and so is any later interest that follows from applying payments to it first. "
+            "Reconcile interest in the official utility with the dates the income arose before paying.")
     if any(a["to_fee_and_interest"] and a["tax_still_unpaid"] for a in allocation):
         out["assumptions"].append(
             f"Payments after the year were applied to the fee and interest first, then to tax "
@@ -840,10 +856,12 @@ def compute_interest_and_fee(comp, inp, today=None):
 
 
 def _parse_date(s):
-    if not s:
+    # YYYY-MM-DD only: Python 3.11+ also reads 20261210, which the validator
+    # refuses, so the two would disagree about when a payment was made.
+    if not isinstance(s, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
         return None
     try:
-        return date.fromisoformat(str(s))
+        return date.fromisoformat(s)
     except ValueError:
         return None
 

@@ -227,6 +227,11 @@ recommend payment, or treat the regime savings as final until the selected offic
 utility calculation or a CA resolves the difference. Record that evidence separately;
 never invent an interest adjustment. See [advance-tax.md](references/advance-tax.md#mixed-income-verification).
 
+If a regime's `interest_and_fees.unverified` lists `234C_income_timing`, instalment
+interest ignores when the capital gains, dividends or winnings arose and may be
+overstated, together with the interest that follows from it. Say so, and have the user
+reconcile interest in the official utility before paying.
+
 Also check each regime's `input_verification_required`. Missing employer-NPS salary
 basis or employer type, and missing business-regime election history, make that
 computation provisional. Obtain the evidence, fill the documented fields and rerun

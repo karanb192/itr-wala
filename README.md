@@ -70,6 +70,13 @@ also distinguishes these two legal years.
 
 ## Existing-user calculation correction
 
+**Version 1.3.3 corrects interest after a part payment and closes two false-refund inputs.**
+Recheck a return if you paid self-assessment tax in an earlier month than you filed, or
+your challan did not cover interest and the late fee: earlier versions showed too little
+interest. The engine now also refuses a payment dated after the filing date or before the
+income year, and Form 16 figures entered without gross salary. Both showed a refund the
+return could not claim. See the [affected inputs and examples](docs/payment-corrections-1.3.3.md).
+
 **Version 1.3.1 corrects more edge cases in both supported years.** Recheck outputs
 with multiple self-occupied loans, a late fee after deductions, a business regime
 election, house-property losses against capital gains, employer NPS or large medical
@@ -105,9 +112,9 @@ itr-wala splits the work the way it should be split:
 
 The math is defended in three layers, all shipped in the repo and run in CI on every commit:
 
-1. **106 tax tests** covering hand-derived rupee expectations and output guards: rebates on total income including special gains, marginal relief, both-year rate goldens, surcharge and loss set-off, challan dates, expected credits, senior exemption and mixed presumptive income.
-2. **133 validator tests** reject malformed, mistyped, PAN-bearing or wrong-year inputs, forecasts mixed into returns, and future payments counted as already paid.
-3. **A property-based fuzzer** (`scripts/fuzz_engine.py`) checks determinism, rounding, cess, component totals, comparisons, income monotonicity and payment targets. CI runs 3,000 cases for each year/purpose combination, 12,000 per Python version. The 1.3.0 engine passed a 360,000-case sweep (90,000 per combination, seed 42). The earlier FY 2025-26 release also underwent its 350,000+ case sweep.
+1. **120 tax tests** covering hand-derived rupee expectations and output guards: rebates on total income including special gains, marginal relief, both-year rate goldens, surcharge and loss set-off, challan dates, payments applied to fee and interest before tax, expected credits, senior exemption and mixed presumptive income.
+2. **141 validator tests** reject malformed, mistyped, PAN-bearing or wrong-year inputs, forecasts mixed into returns, payments dated after the filing date or the planning date, and Form 16 figures with no gross salary entered.
+3. **A property-based fuzzer** (`scripts/fuzz_engine.py`) checks determinism, rounding, cess, component totals, comparisons, income monotonicity, payment targets and how each payment splits between charges, tax still due and excess. CI runs 3,000 cases for each year/purpose combination, 12,000 per Python version. The 1.3.0 engine passed a 360,000-case sweep (90,000 per combination, seed 42). The earlier FY 2025-26 release also underwent its 350,000+ case sweep.
 
 The skill runs the golden suite in front of you before touching your return:
 

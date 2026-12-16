@@ -34,6 +34,7 @@ REFERENCES = {
         "vda": "115BBH", "winnings": "115BB/115BBJ", "salary_relief": "89",
         "senior_exemption": "207(2)", "advance_credits": "209", "belated": "139(4)",
         "regime_election": "115BAC(6)", "on_time_return": "139(1)",
+        "self_assessment": "140A(1), Explanation",
     },
     "2026-27": {
         "professional_tax": "19(1), Table 1", "home_loan_cap": "22(2)",
@@ -44,6 +45,7 @@ REFERENCES = {
         "vda": "194(1), Table 4", "winnings": "194(1), Tables 1/5", "salary_relief": "157",
         "senior_exemption": "403(3)", "advance_credits": "405", "belated": "263(4)",
         "regime_election": "202(4)", "on_time_return": "263(1)",
+        "self_assessment": "266(3)",
     },
 }
 
@@ -175,4 +177,60 @@ def context_errors(inp, today=None):
                                   "an updated return may be available, but this workflow does not support it")
             except ValueError:
                 errors.append(field + ": must be a real YYYY-MM-DD date")
+        errors.extend(_payments_outside_return(inp, rules, today))
+        errors.extend(_salary_without_gross(inp))
+    return errors
+
+
+def _salary_without_gross(inp):
+    """Form 16 figures with no salary, or a zero one, would tax it as zero."""
+    income = inp.get("income")
+    salary = income.get("salary") if isinstance(income, dict) else None
+    salary = salary if isinstance(salary, dict) else {}
+    totals = inp.get("source_totals")
+    totals = totals if isinstance(totals, dict) else {}
+    gross = salary.get("gross")
+    if gross is not None and not (isinstance(gross, (int, float)) and gross == 0):
+        return []
+    seen = [salary.get(k) for k in ("form16_17_1", "form16_17_2", "form16_17_3")]
+    seen += [totals.get("form16_gross_salary"), totals.get("form16_total_tds")]
+    if any(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in seen):
+        return ["income.salary.gross is missing or zero although Form 16 figures are present. "
+                "Enter the Form 16 gross salary, 17(1)+17(2)+17(3); without it the salary "
+                "is taxed as zero"]
+    return []
+
+
+def _iso_date(raw):
+    if not isinstance(raw, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def _payments_outside_return(inp, rules, today=None):
+    """A return claims tax paid from the start of its year to its filing day."""
+    if inp.get("filing_date") is not None:
+        filing = _iso_date(inp["filing_date"])
+        label = f"filing_date {filing}"
+    else:
+        filing = today or date.today()
+        label = f"today ({filing}), the default filing_date"
+    taxes = inp.get("taxes_paid")
+    if filing is None or not isinstance(taxes, dict):
+        return []
+    errors = []
+    for field in ("advance_tax", "self_assessment"):
+        rows = taxes.get(field)
+        for i, row in enumerate(rows if isinstance(rows, list) else []):
+            paid = _iso_date(row.get("date")) if isinstance(row, dict) else None
+            if paid and paid < fy_dates(rules)[0]:
+                errors.append(f"taxes_paid.{field}[{i}].date {paid}: before FY {rules['fy']} "
+                              "began. A challan for another year cannot be claimed in this return")
+            elif paid and paid > filing:
+                errors.append(f"taxes_paid.{field}[{i}].date {paid}: after {label}. A return "
+                              "can claim only tax paid on or before the day it is filed; "
+                              "remove the payment or correct filing_date")
     return errors

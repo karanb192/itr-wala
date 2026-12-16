@@ -231,7 +231,8 @@ def check(inp, raw="", today=None):
             elif planning and as_of and date.fromisoformat(p["date"]) > as_of:
                 errors.append(f"taxes_paid.{field}[{i}].date: a future payment cannot "
                               "be counted as already paid on as_of_date")
-            elif field == "self_assessment" and end and date.fromisoformat(p["date"]) <= end:
+            elif (field == "self_assessment" and end
+                  and start <= date.fromisoformat(p["date"]) <= end):
                 warnings.append(f"taxes_paid.self_assessment[{i}].date {p['date']}: "
                                 "before the FY ended - self-assessment tax is normally "
                                 f"paid after {end.isoformat()}; double-check the challan")
@@ -309,7 +310,20 @@ def check(inp, raw="", today=None):
         if abs(st["form16_gross_salary"] - sal["gross"]) > 1:
             errors.append(f"salary.gross ({sal['gross']:,.0f}) != Form 16 gross salary "
                           f"({st['form16_gross_salary']:,.0f})")
+    if planning and sal.get("gross") is None and any(
+            _is_num(x) and x > 0 for x in parts + [st.get("form16_gross_salary"),
+                                                   st.get("form16_total_tds")]):
+        warnings.append("income.salary.gross is missing although Form 16 salary figures are "
+                        "present: this plan taxes no salary. Enter the full-year salary forecast, "
+                        "or 0 if there is none.")
     claimed_tds = tp.get("tds")
+    if "tds" not in tp:
+        for src in ("form26as_total_tds", "ais_total_tds", "form16_total_tds"):
+            if _is_num(st.get(src)) and st[src] > 0:
+                warnings.append(f"No taxes_paid.tds entered although {src} shows {st[src]:,.0f}: "
+                                "that credit is not being claimed. Enter the 26AS total, or "
+                                "confirm the credit belongs to another year.")
+                break
     for src in ("form26as_total_tds", "ais_total_tds", "form16_total_tds"):
         if _is_num(st.get(src)) and _is_num(claimed_tds):
             if claimed_tds - st[src] > 1 and src == "form26as_total_tds":

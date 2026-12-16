@@ -56,7 +56,7 @@ to change regimes. When both are legally available, present the recommended
 regime's plan unless the user chooses the other one. Before a planned sale, warn
 that special-rate gains can reduce the new-regime rebate or marginal relief when
 total income exceeds ₹12 lakh. Recompute a user-approved scenario before the sale;
-do not predict gains. See [the rebate correction](../../../docs/rebate-correction.md).
+do not predict gains. See [the rebate correction](https://github.com/karanb192/itr-wala/blob/main/docs/rebate-correction.md).
 
 Standard cumulative targets are 15%, 45%, 75%, 100% by 15 June, 15 September,
 15 December and 15 March. The payment planner interprets the eligible presumptive rule as
@@ -74,7 +74,7 @@ Sources: [old advance-tax guidance](https://incometaxindia.gov.in/Tutorials/31.%
 
 For FY 2025-26 returns with eligible presumptive profit and salary or ordinary interest, the engine estimates instalment interest using the ITR-3 calculation component. Other mixed returns retain the provisional March calculation.
 The inspected ITR-3 and ITR-4 calculations also differ in rounding.
-See the [reproduction and limits](../../../docs/mixed-presumptive-interest.md).
+See the [reproduction and limits](https://github.com/karanb192/itr-wala/blob/main/docs/mixed-presumptive-interest.md).
 
 When `verification_required` appears, explain the limitation before the plan.
 Do not tell a mixed-income taxpayer that all payments can safely wait until March.

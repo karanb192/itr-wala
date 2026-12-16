@@ -27,6 +27,11 @@ resident-individual computation:
   9  Advance-tax credits, eligibility, statutory schedule, dated payments and
      next unpaid target reconcile independently with the input.
  10  A presumptive label without positive presumptive income is rejected.
+ 11  Payments after the year: each one splits exactly into fee-and-interest,
+     tax and excess, never more to charges than were charged or to tax than
+     was due; paying more on the
+     same day never raises interest and lowers the final figure by at least
+     the extra amount (one s.288B quantum of tolerance).
 
 Zero dependencies (Python 3.9+ stdlib). Fully deterministic for a given
 --seed: every random draw flows from one random.Random(seed).
@@ -247,6 +252,11 @@ def gen_case(rng, financial_year="2025-26", purpose="return"):
     inp["filing_date"] = f.isoformat()
     if purpose == "return" and rng.random() < 0.05:
         inp.pop("filing_date")
+    if purpose == "return":
+        # A return claims only tax paid by the day it is filed.
+        filed = inp.get("filing_date", fuzz_today(inp).isoformat())
+        for p in tp.get("self_assessment", []):
+            p["date"] = min(p["date"], filed)
     if purpose == "advance_tax":
         del inp["filing_date"]
         inp.pop("due_date", None)
@@ -389,6 +399,21 @@ def run_case(inp, bump_field, bump_delta):
             mismatches = advance_plan_errors(inp, t["total_tax_liability"], c["advance_tax"])
             if mismatches:
                 fail("9-advance-plan", pre + "input-derived plan mismatch: " + ", ".join(mismatches))
+        if fees:                                               # invariant 11
+            rows = fees.get("payment_allocation", [])
+            if any(abs(a["to_fee_and_interest"] + a["to_tax"] + a["excess"] - a["amount"]) > 0.011
+                   for a in rows):
+                fail("11-payments", pre + "a payment does not split into charges, tax and excess")
+            paid = inp.get("taxes_paid", {})
+            net = max(0, t["total_tax_liability"] - sum(paid.get(k, 0) for k in ("tds", "tcs"))
+                      - sum(a["amount"] for a in paid.get("advance_tax", [])))
+            if sum(a["to_tax"] for a in rows) > net + 0.011:
+                fail("11-payments", pre + "more applied to tax than was due")
+            given = sorted(a["amount"] for a in paid.get("self_assessment", []) if a["amount"])
+            if sorted(a["amount"] for a in rows) != given:
+                fail("11-payments", pre + "allocation rows do not match the payments entered")
+            if sum(a["to_fee_and_interest"] for a in rows) > fees["total_interest_and_fee"] + 0.011:
+                fail("11-payments", pre + "more applied to fee and interest than was charged")
         if t["surcharge_marginal_relief"] > t["surcharge"]:
             fail("4-bounds", pre + f"surcharge_marginal_relief="
                  f"{t['surcharge_marginal_relief']} > surcharge={t['surcharge']}")
@@ -417,6 +442,22 @@ def run_case(inp, bump_field, bump_delta):
             fail("7-comparison", f"recommended={rec} despite confirmed regime {locked}")
         if not locked and ((n < o and rec != "new") or (o < n and rec != "old")):
             fail("7-comparison", f"recommended={rec} but new={n} old={o}")
+
+    paid = inp.get("taxes_paid", {}).get("self_assessment")
+    if paid and inp.get("purpose") != "advance_tax":           # invariant 11
+        more = copy.deepcopy(inp)
+        more["taxes_paid"]["self_assessment"][0]["amount"] += bump_delta
+        rm = tax_engine.compute(more, today=fuzz_today(more))
+        for rk in ("new", "old"):
+            if rk not in r1:
+                continue
+            a, b = r1[rk]["interest_and_fees"], rm[rk]["interest_and_fees"]
+            if b["total_interest_and_fee"] > a["total_interest_and_fee"]:
+                fail("11-payments", f"[{rk}] paying {bump_delta} more raised interest "
+                     f"{a['total_interest_and_fee']} -> {b['total_interest_and_fee']}")
+            if b["final_payable_or_refund"] > a["final_payable_or_refund"] - bump_delta + 10:
+                fail("11-payments", f"[{rk}] paying {bump_delta} more moved the final figure "
+                     f"{a['final_payable_or_refund']} -> {b['final_payable_or_refund']}")
 
     bumped = apply_bump(inp, bump_field, bump_delta)           # invariant 8
     try:

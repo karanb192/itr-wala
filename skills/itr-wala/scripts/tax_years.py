@@ -76,6 +76,11 @@ REFERENCES = {
 }
 
 
+CAPITAL_GAIN_FIELDS = ("stcg_111a", "ltcg_112a", "ltcg_other", "stcg_slab", "vda")
+OTHER_SOURCE_FIELDS = ("savings_interest", "fd_interest", "dividends", "family_pension",
+                       "winnings", "other")
+
+
 def section(inp, name):
     rules = year_rules(inp)
     return "s." + (rules["sections"].get(name) or REFERENCES[rules["fy"]][name])
@@ -123,9 +128,11 @@ def single_presumptive_instalment(inp):
     if "presumptive_section" in income:
         return income["presumptive_section"] in ("44AD", "44ADA")
     # Legacy FY 2025-26 files defined this field as eligible 44AD/44ADA income.
+    # Named fields only: a record added beside them must not be summed as income.
+    gains, other = income.get("capital_gains", {}), income.get("other_sources", {})
     other_income = (income.get("salary", {}).get("gross", 0)
-                    + sum(income.get("capital_gains", {}).values())
-                    + sum(income.get("other_sources", {}).values())
+                    + sum(gains.get(k, 0) for k in CAPITAL_GAIN_FIELDS)
+                    + sum(other.get(k, 0) for k in OTHER_SOURCE_FIELDS)
                     + sum(p.get("rent_received", 0) for p in income.get("house_property", [])))
     return inp.get("financial_year", "2025-26") == "2025-26" and other_income == 0
 

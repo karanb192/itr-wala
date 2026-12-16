@@ -102,6 +102,9 @@ FEE_234F_LOW = 1_000          # if total income <= 5L
 FEE_234F_INCOME_CUTOFF = 500_000
 
 ADVANCE_TAX_MIN = 10_000      # below this net liability, no 234B/234C
+# The 12%/36% lines are tested on tax rounded to ten; the department's utility
+# carries whole rupees, so its line can sit this many rupees either side.
+SAFE_HARBOUR_ROUNDING = 5
 
 
 def _r10(x):
@@ -674,12 +677,10 @@ def _ay2026_27_mixed_interest(comp, inp, credits, payments, filing):
     annual = rupees((tax["tax_after_rebate"] + surcharge) * (1 + CESS_RATE))
     if annual - credits < ADVANCE_TAX_MIN:
         return 0, False
-    # These inclusive payment cutoffs belong to the pinned return component.
-    # The prospective statutory payment calendar lives in tax_years.py.
-    checkpoints = ((date(2025, 6, 16), early, 15, 12, 3),
-                   (date(2025, 9, 20), early, 45, 36, 3),
-                   (date(2025, 12, 15), early, 75, None, 3),
-                   (date(2026, 3, 16), full, 100, None, 1))
+    june, september, december, march = (
+        cutoff for cutoff, *_ in advance_schedule(year_rules(inp), as_charged=True))
+    checkpoints = ((june, early, 15, 12, 3), (september, early, 45, 36, 3),
+                   (december, early, 75, None, 3), (march, full, 100, None, 1))
     interest = 0
     for cutoff, base, percent, safe_percent, months in checkpoints:
         if cutoff > filing:
@@ -761,6 +762,7 @@ def compute_interest_and_fee(comp, inp, today=None):
     if filing > due and comp["gross_total_income"] > comp["basic_exemption"]:
         out["234F"] = FEE_234F_LOW if comp["total_income"] <= FEE_234F_INCOME_CUTOFF else FEE_234F_HIGH
 
+    harbour_edge = []
     presumptive = single_presumptive_instalment(inp)
     component = (_ay2026_27_mixed_interest(comp, inp, tds, advance_list, filing)
                  if presumptive else None)
@@ -770,11 +772,14 @@ def compute_interest_and_fee(comp, inp, today=None):
             out["234C_method"] = "ay2026_27_itr3_component"
             out["assumptions"].append("AY 2026-27 ITR-3 component estimate: quarterly interest "
                                       "on ordinary income, with presumptive profit included in March.")
+            out["assumptions"].append(_cutoff_note(advance_schedule(rules, as_charged=True)))
     elif assessed_tax >= ADVANCE_TAX_MIN and not senior_exempt:
-        checkpoints = advance_schedule(rules, presumptive)
+        checkpoints = advance_schedule(rules, presumptive, as_charged=True)
         if presumptive:
             out["assumptions"].append("Eligible presumptive income: single 100% advance-tax "
                                       f"installment by 15 Mar ({section(inp, 'deferment_interest')}).")
+        if "instalment_cutoffs" in rules:
+            out["assumptions"].append(_cutoff_note(checkpoints))
         paid_by = lambda d: sum(_pos(a.get("amount")) for a in advance_list
                                 if (_parse_date(a.get("date")) or filing) <= d)
         total_234c = 0.0
@@ -783,6 +788,9 @@ def compute_interest_and_fee(comp, inp, today=None):
                 continue  # installment not yet due on the computation date
             required = pct * assessed_tax
             paid = paid_by(cp_date)
+            if (safe_pct is not None and paid < required
+                    and abs(paid - safe_pct * assessed_tax) <= SAFE_HARBOUR_ROUNDING):
+                harbour_edge.append(f"{cp_date:%B} ({safe_pct:.0%})")
             if safe_pct is not None and paid >= safe_pct * assessed_tax:
                 continue  # safe harbour: 12%/36% paid by Q1/Q2
             if paid < required:
@@ -842,6 +850,14 @@ def compute_interest_and_fee(comp, inp, today=None):
             "dividends and winnings arose before the first instalment. If they arose later it may be "
             "overstated, and so may any later interest that follows from applying payments to it first. "
             "Reconcile interest in the official utility with the dates the income arose before paying.")
+    if harbour_edge:
+        out.setdefault("unverified", []).append("234C_safe_harbour_edge")
+        comp["warnings"].append(
+            f"Advance tax paid by the {' and '.join(harbour_edge)} instalment is within "
+            f"Rs. {SAFE_HARBOUR_ROUNDING} of the safe-harbour line ({section(inp, 'deferment_interest')}). "
+            "The engine tests that line on tax rounded to Rs. 10 and the department's utility on "
+            "whole rupees, so the utility can charge instalment interest where this result shows "
+            "none, or the reverse. Take the utility's figure before paying.")
     if any(a["to_fee_and_interest"] and a["tax_still_unpaid"] for a in allocation):
         out["assumptions"].append(
             f"Payments after the year were applied to the fee and interest first, then to tax "
@@ -853,6 +869,12 @@ def compute_interest_and_fee(comp, inp, today=None):
     final = net_payable + out["total_interest_and_fee"]
     out["final_payable_or_refund"] = (-1 if final < 0 else 1) * _r10(abs(final))  # s.288B
     return out
+
+
+def _cutoff_note(checkpoints):
+    days = ", ".join(f"{d.day} {d:%b %Y}" for d, *_ in checkpoints)
+    return (f"Instalment payments are counted through {days}, as the department's return "
+            "utility does for this year.")
 
 
 def _parse_date(s):
@@ -895,7 +917,7 @@ def compute(inp, today=None):
     result: dict = {"fy": rules["fy"], "ay": rules["ay"],
                    "tax_year": rules["tax_year"], "act": rules["act"],
                    "purpose": purpose, "sections": rules["sections"].copy(),
-                   "engine_version": "1.3.3"}
+                   "engine_version": "1.3.4"}
     regimes = ("new", "old") if want == "both" else (want,)
     for rk in regimes:
         comp = compute_regime(inp, rk)

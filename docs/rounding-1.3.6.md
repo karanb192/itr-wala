@@ -1,9 +1,10 @@
 # Rounding in 1.3.6
 
-Version 1.3.6 rounds in the order the return form does. Almost any saved result can
-move, by a small amount: annual tax by ₹10, interest by a few rupees and the final
-amount payable or refundable by ₹10 to ₹30. No regime recommendation changed in 40,000
-generated inputs.
+Version 1.3.6 rounds in the order the return form does. Most saved results move a
+little: annual tax by ₹10, interest by a few rupees and the final amount payable or
+refundable by ₹10 to ₹30. A few move by more, described under
+[Larger changes](#larger-changes). In 40,000 generated inputs no regime
+recommendation changed.
 
 ## What changed
 
@@ -17,28 +18,49 @@ rupees and rounds to ₹10 once, at the amount payable or refundable (section 28
 | Surcharge after marginal relief | Unrounded | Rounded to the rupee |
 | Cess | 4% of an unrounded figure | 4% of the whole-rupee tax and surcharge, rounded to the rupee |
 | Annual tax liability | Rounded to ₹10 | Whole rupees, reported as `tax.net_tax_liability` |
-| ₹10,000 advance-tax test, 90% test, instalment targets and the 12% and 36% safe harbours | On the ₹10 figure | On the whole-rupee figure |
+| ₹10,000 advance-tax test, 90% test, late-filing and shortfall interest, payment split | On the ₹10 figure | On the whole-rupee figure |
+| Instalment interest and its 12% and 36% safe harbours | On the ₹10 figure | On the form's own base, `tax.instalment_interest_base` |
+| Regime comparison | ₹10 liability plus interest | Whole-rupee liability plus interest and fee |
 | Amount payable or refundable | Rounded to ₹10 again | Rounded to ₹10, the only time |
 
-`tax.total_tax_liability` stays in the output as the whole-rupee liability rounded to
-₹10. Advance-tax plans report the annual liability and the advance-tax base in whole
+The form's instalment base is slab tax before rounding plus the special-rate lines,
+surcharge in the return's ratio, less the rebate, with cess, rounded once. It can sit a
+rupee from the liability. All four return forms build it this way.
+
+`tax.total_tax_liability` stays in the output as the whole-rupee liability to the
+nearest ₹10. The text report's TOTAL TAX line and the comparison totals now show whole
+rupees. When both regimes settle to the same amount payable after the final rounding,
+the comparison treats them as level: the default regime stands and no saving is shown. Advance-tax plans report the annual liability and the advance-tax base in whole
 rupees; their payment targets stay rounded to ₹10.
 
 ## Examples
 
-Fictional FY 2025-26 returns of a resident under 60, filed on 28 July 2026. The last
-column is the department utility's ITR-2 formulas run on the same return.
+Fictional FY 2025-26 returns of a resident under 60 in the new regime unless stated,
+filed on 28 July 2026. Version 1.3.6 gives the figures of the department utility's
+ITR-2 formulas in every row.
 
-| Return | 1.3.5 | 1.3.6 | Utility |
-|---|---|---|---|
-| Old regime, other income ₹9,50,070, nothing paid | Liability ₹1,06,610, payable ₹1,16,250 | Liability ₹1,06,615, payable ₹1,16,260 | ₹1,06,615 and ₹1,16,260 |
-| New regime, other income ₹15,00,020, advance tax ₹39,260 on 10 June 2025 and ₹52 on 20 September 2025 | Liability ₹1,09,200, instalment interest ₹1,973, payable ₹74,650 | Liability ₹1,09,203, instalment interest ₹2,267, payable ₹74,950 | ₹1,09,203, ₹2,267 and ₹74,950 |
-| New regime, other income ₹20,00,330, TDS ₹1,50,000 | Liability ₹2,08,090, payable ₹63,340 | Liability ₹2,08,086, payable ₹63,340 | ₹2,08,086 and ₹63,340 |
-| New regime, other income ₹15,00,250, TDS ₹99,240 | Instalment interest ₹505, payable ₹10,910 | Unchanged | Interest ₹501, payable ₹10,900 |
+| Return | 1.3.5 | 1.3.6 and the utility |
+|---|---|---|
+| Old regime, other income ₹9,50,070, nothing paid | Liability ₹1,06,610, payable ₹1,16,250 | Liability ₹1,06,615, payable ₹1,16,260 |
+| Other income ₹20,00,330, TDS ₹1,50,000 | Liability ₹2,08,090, payable ₹63,340 | Liability ₹2,08,086, payable ₹63,340 |
+| Other income ₹15,00,250, TDS ₹99,240 | Instalment interest ₹505, payable ₹10,910 | Instalment interest ₹501, payable ₹10,900 |
+| Other income ₹15,00,020, advance tax ₹39,260 on 10 June 2025 and ₹52 on 20 September 2025 | Instalment interest ₹1,973, payable ₹74,650 | Instalment interest ₹2,267, payable ₹74,950 |
+| Other income ₹49,00,010, advance tax ₹9,82,800 on 10 June 2025 | No shortfall interest, payable ₹1,10,290 | Shortfall interest ₹4,368, payable ₹1,14,660 |
 
-In the second row the September payment is one rupee short of the 36% line on the
-whole-rupee liability. Version 1.3.5 tested the line on ₹1,09,200 and showed no
-September interest. The last row is a difference that remains, described below.
+## Larger changes
+
+Two tests turn on a single rupee, so the whole-rupee figure can change interest by far
+more than ₹30.
+
+- **Advance tax on a safe-harbour or 90% line.** In the fourth example the September
+  payment is one rupee short of 36% of the form's base, which 1.3.5 tested on a ₹10
+  figure and passed. In the fifth, ₹9,82,800 is exactly 90% of ₹10,92,000 and short of
+  90% of the whole-rupee ₹10,92,003, so shortfall interest (section 234B) is due.
+- **Tax after TDS within a few rupees of ₹10,000.** Advance tax and its interest apply
+  from ₹10,000. A liability that 1.3.5 rounded across that figure gains or loses all of
+  its instalment and shortfall interest.
+
+Recheck a saved result if either describes it.
 
 ## Compared with the utility
 
@@ -47,30 +69,31 @@ returns.
 
 | Returns | Final amount differs, 1.3.5 | Final amount differs, 1.3.6 |
 |---|---|---|
-| 3,000 with slab-rate income, both regimes, three age groups | 636 | 11 |
-| 5,929 with advance tax placed on a safe-harbour line | 1,745 | 1 |
+| 3,000 with slab-rate income, both regimes, three age groups | 636 | 10 |
+| 5,929 with advance tax placed on a 12% or 36% safe-harbour line | 1,745 | 0 |
 
-On 3,018 new-regime returns with special-rate income, the whole-rupee liability is the
-utility's figure in 3,009.
+In the first set 1.3.5 differed by ₹10 in 620 returns, ₹20 in 7, ₹30 in 1 and more in 8.
+Instalment interest now equals the utility's in every return of both sets. On 3,018
+new-regime returns with special-rate income, the whole-rupee liability is the utility's
+figure in 3,009.
+
+Version 1.3.4 marked a payment near a safe-harbour line with
+`234C_safe_harbour_edge`, because the engine and the utility could decide that test
+differently. They no longer do, and the mark is no longer produced.
 
 ## What still differs
 
-- **Instalment interest base.** The utility works instalment interest on tax and cess
-  rounded together, which can sit a rupee from the liability. That moves instalment
-  interest by ₹3, and the final amount by ₹10, in 1 of the 3,000 returns above. The
-  last row of the examples is another case.
-- **Late-filing interest** is ₹14 and ₹30 below the utility's in 2 of the 3,000
-  returns, both filed late with enough advance tax that no shortfall interest is due.
-  This version does not change that.
-- **Safe-harbour edge.** A payment within ₹1 of the 12% or 36% line still carries
-  `234C_safe_harbour_edge` under `interest_and_fees.unverified`, because that rupee can
-  decide the test. Earlier versions marked payments within ₹5. The one return that
-  still differs in the second set carries the mark.
 - **Super seniors just over ₹50 lakh in the new regime.** The utility's surcharge
   relief gives a different figure in 8 of the 3,000 returns. This version does not
   change surcharge relief.
+- **Late-filing interest** is ₹14 and ₹30 below the utility's in 2 of the 3,000
+  returns, both filed late with enough advance tax that no shortfall interest is due.
+  This version does not change that.
 - **Surcharge relief with crypto gains or winnings** just over a surcharge threshold
   differs in 8 of the 3,018 returns. It is unchanged here and tracked separately.
+- **Income that arose late in the year.** The engine has no dates for capital gains,
+  dividends or winnings and charges instalment interest as if they arose before the
+  first instalment. Such results still carry `234C_income_timing`.
 - **ITR-1 and ITR-4** charge instalment interest on the exact shortfall, where the
   engine and the ITR-2 and ITR-3 formulas drop the part below ₹100.
 
@@ -78,14 +101,18 @@ utility's figure in 3,009.
 
 Checked on 17 December 2026 against the department's common offline utility for
 AY 2026-27. The rounding order was read from its `Formula` entries for tax at normal
-rates, the special-rate lines, cess, net tax liability and the balance payable.
+rates, the special-rate lines, cess, net tax liability, the balance payable and
+instalment interest, and those formulas were run unmodified on the generated returns.
 
 | File | SHA-256 |
 |---|---|
 | [Common Mac v1.2.5 ZIP](https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-10/ITDe-Filing-2026-1.2.5.dmg_.zip) | `061a8e0db0d4a7f15a2b5c5fb48b5a75dc4607edb5701bdb25a8cc41cbd0bfae` |
 | Embedded `projects_itr-offline_src_app_wrappers_itr2-lib-wrapper_module_ts.js` | `cc8550450c652c265471d2b06d1488fd431001e00648b85aabdda35b76713cd1` |
 
-Rounding of the amount payable or refundable: [section 288B](https://wm.incometaxindia.gov.in/w/section-288b).
+The generated returns and the scripts that run the department's formulas are not in
+this repository. The counts above are for those fixed input sets, not a sample of real
+filers. Rounding of the amount payable or refundable:
+[section 288B](https://wm.incometaxindia.gov.in/w/section-288b).
 
 ## Check an existing result
 

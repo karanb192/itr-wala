@@ -1123,12 +1123,12 @@ class TestInstalmentCutoffs(unittest.TestCase):
         self.assertTrue(any("16 Jun 2025, 20 Sep 2025, 15 Dec 2025, 16 Mar 2026" in a
                             for a in mixed["assumptions"]), mixed["assumptions"])
 
-    def test_safe_harbour_is_tested_on_the_whole_rupee_liability(self):
-        # Other income 15,00,020: tax 1,05,003, cess 4,200 (4,200.12 to the
-        # rupee), liability 1,09,203. 36% of that is 39,313 to the rupee.
-        # 39,260 + 52 by 20 Sep is one rupee short: 45% is 49,141, short by
-        # 9,829, so 9,800 x 3% = 294. One rupee more meets the line. Both
-        # sit within a rupee of it and carry the flag; 60 and 40 do not.
+    def test_safe_harbour_is_tested_on_the_return_forms_own_base(self):
+        # Other income 15,00,020: tax 1,05,003, with cess 1,09,203.12, which
+        # the form rounds to 1,09,203 for instalment interest. 36% of that is
+        # 39,313 to the rupee. 39,260 + 52 by 20 Sep is one rupee short: 45%
+        # is 49,141, short by 9,829, so 9,800 x 3% = 294. One rupee more
+        # meets the line.
         def run(day, amount):
             return compute({"financial_year": "2025-26", "regime": "new",
                             "income": {"other_sources": {"other": 1_500_020}},
@@ -1139,20 +1139,91 @@ class TestInstalmentCutoffs(unittest.TestCase):
                             "due_date": "2026-07-31", "filing_date": "2026-07-28"},
                            today=date(2026, 7, 28))["new"]
         short = run("2025-09-20", 52)
-        self.assertEqual((short["tax"]["net_tax_liability"], short["tax"]["total_tax_liability"]),
-                         (109_203, 109_200))
-        for amount, interest in ((52, 294), (53, 0)):
-            on_line = run("2025-09-20", amount)
-            self.assertEqual(on_line["interest_and_fees"]["234C"], interest)
-            self.assertEqual(on_line["interest_and_fees"]["unverified"], ["234C_safe_harbour_edge"])
-            self.assertTrue(any("September (36%) instalment is within Rs. 1" in w
-                                for w in on_line["warnings"]), on_line["warnings"])
-        for day, amount, interest in (("2025-09-21", 52, 294), ("2025-09-20", 60, 0),
+        self.assertEqual((short["tax"]["net_tax_liability"], short["tax"]["total_tax_liability"],
+                          short["tax"]["instalment_interest_base"]), (109_203, 109_200, 109_203))
+        for day, amount, interest in (("2025-09-20", 52, 294), ("2025-09-20", 53, 0),
+                                      ("2025-09-21", 53, 294), ("2025-09-20", 60, 0),
                                       ("2025-09-20", 40, 294)):
-            clear = run(day, amount)
-            self.assertEqual(clear["interest_and_fees"]["234C"], interest)
-            self.assertNotIn("unverified", clear["interest_and_fees"])
-            self.assertFalse(any("safe-harbour line" in w for w in clear["warnings"]))
+            result = run(day, amount)
+            self.assertEqual(result["interest_and_fees"]["234C"], interest)
+            self.assertNotIn("unverified", result["interest_and_fees"])
+
+    def test_instalment_base_can_sit_a_rupee_under_the_liability(self):
+        # Other income 23,99,590: tax 2,99,897.50. The liability rounds the
+        # tax first: 2,99,898 + cess 11,996 = 3,11,894. The form's instalment
+        # base rounds once: 2,99,897.50 x 1.04 = 3,11,893.40, so 3,11,893.
+        # 36% of the base is 1,12,281 to the rupee, exactly what was paid on
+        # 10 June, so June and September draw nothing. December: 75% is
+        # 2,33,920, short by 1,21,639, so 1,21,600 x 3% = 3,648. March:
+        # 3,11,893 - 1,12,281 = 1,99,612, so 1,99,600 x 1% = 1,996.
+        result = compute({"financial_year": "2025-26", "regime": "new",
+                          "income": {"other_sources": {"other": 2_399_590}},
+                          "taxes_paid": {"advance_tax": [{"date": "2025-06-10", "amount": 112_281}]},
+                          "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                         today=date(2026, 7, 28))["new"]
+        self.assertEqual((result["tax"]["net_tax_liability"], result["tax"]["instalment_interest_base"]),
+                         (311_894, 311_893))
+        self.assertEqual(result["interest_and_fees"]["234C"], 3_648 + 1_996)
+        self.assertEqual(result["interest_and_fees"]["final_payable_or_refund"], 213_240)
+
+    def test_relief_with_paise_is_carried_in_whole_rupees(self):
+        # Salary 15,75,020: tax 1,05,003 + cess 4,200 = 1,09,203. Relief of
+        # 1,001.50 is taken as 1,002, leaving 1,08,201. Less TDS 98,202 that
+        # is 9,999, under the advance-tax floor: no interest, 10,000 payable.
+        result = compute({"financial_year": "2025-26", "regime": "new", "relief_89": 1_001.50,
+                          "income": {"salary": {"gross": 1_575_020}}, "taxes_paid": {"tds": 98_202},
+                          "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                         today=date(2026, 7, 28))["new"]
+        self.assertEqual((result["tax"]["relief_89"], result["tax"]["net_tax_liability"]), (1_002, 108_201))
+        self.assertEqual(result["interest_and_fees"]["total_interest_and_fee"], 0)
+        self.assertEqual(result["interest_and_fees"]["final_payable_or_refund"], 10_000)
+
+    def test_comparison_uses_whole_rupees_on_both_sides(self):
+        # New: 16,25,180 - 75,000 = 15,50,180; tax 60,000 + 15% of 3,50,180 =
+        # 1,12,527, cess 4,501, liability 1,17,028. Old: 16,25,180 - 5,75,100
+        # - 50,000 = 10,00,080; tax 1,12,500 + 24 = 1,12,524, cess 4,501,
+        # liability 1,17,025. Less TDS 1,15,003: 2,030 against 2,020 payable.
+        # Both liabilities show as 1,17,030 to the nearest ten.
+        result = compute({"financial_year": "2025-26", "taxes_paid": {"tds": 115_003},
+                          "income": {"salary": {"gross": 1_625_180, "exempt_allowances": 575_100}},
+                          "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                         today=date(2026, 7, 28))
+        comparison = result["comparison"]
+        self.assertEqual((comparison["new_total"], comparison["old_total"]), (117_028, 117_025))
+        self.assertEqual((comparison["recommended_regime"], comparison["savings"]), ("old", 3))
+        self.assertEqual([result[rk]["interest_and_fees"]["final_payable_or_refund"]
+                          for rk in ("new", "old")], [2_030, 2_020])
+
+    def test_regimes_level_after_rounding_keep_the_default(self):
+        # The same return with TDS 1,15,000: 1,17,028 - 1,15,000 = 2,028 and
+        # 1,17,025 - 1,15,000 = 2,025 both round to 2,030 payable. The three
+        # rupees are not a saving, so the default regime stands.
+        result = compute({"financial_year": "2025-26", "taxes_paid": {"tds": 115_000},
+                          "income": {"salary": {"gross": 1_625_180, "exempt_allowances": 575_100}},
+                          "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                         today=date(2026, 7, 28))
+        comparison = result["comparison"]
+        self.assertEqual([result[rk]["interest_and_fees"]["final_payable_or_refund"]
+                          for rk in ("new", "old")], [2_030, 2_030])
+        self.assertEqual((comparison["new_total"], comparison["old_total"]), (117_028, 117_025))
+        self.assertEqual((comparison["recommended_regime"], comparison["savings"]), ("new", 0))
+        self.assertIn("settle to the same amount", comparison["note"])
+
+    def test_a_reading_that_decides_by_a_few_rupees_is_still_marked(self):
+        # Old: 12,75,000 - 7,07,450 - 50,000 = 5,17,550; tax 12,500 + 3,510
+        # + 111A 4,004 = 20,014, cess 801, liability 20,815. New on the
+        # department's test: 4,004 + 160 = 4,164. New on the section's
+        # wording: relief leaves the 20,020 over the limit, cess 801, 20,821.
+        result = compute({"financial_year": "2025-26", "taxes_paid": {"tds": 20_003},
+                          "income": {"salary": {"gross": 1_275_000, "exempt_allowances": 707_450},
+                                     "capital_gains": {"stcg_111a": 20_020}},
+                          "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                         today=date(2026, 7, 28))
+        self.assertEqual(result["new"]["tax"]["net_tax_liability"], 4_164)
+        self.assertEqual(result["old"]["tax"]["net_tax_liability"], 20_815)
+        self.assertEqual(result["new"]["tax"]["rebate_limit_alternative"]["regime_total"], 20_821)
+        self.assertTrue(result["comparison"]["rebate_reading_decides"])
+        self.assertTrue(result["comparison"]["conditional"])
 
     def test_a_september_payment_also_lowers_later_interest(self):
         # Tax 2,08,000; 20,000 paid 20 Sep 2025, 1,88,000 paid 5 Aug 2026,

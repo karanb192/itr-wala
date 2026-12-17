@@ -102,10 +102,6 @@ FEE_234F_LOW = 1_000          # if total income <= 5L
 FEE_234F_INCOME_CUTOFF = 500_000
 
 ADVANCE_TAX_MIN = 10_000      # below this net liability, no 234B/234C
-# The department's utility works its instalment base in a slightly different
-# order (tax and cess rounded together), so its 12%/36% line can sit a rupee
-# either side of this one.
-SAFE_HARBOUR_ROUNDING = 1
 
 
 def _r10(x):
@@ -518,13 +514,19 @@ def _compute_regime(inp, regime_key, loss_order, rebate_test):
     # s.89(1) relief for salary arrears/advance - a transcribed figure from the
     # Form 10E computation, netted after cess (portal order). Also shrinks the
     # assessed tax that drives 234A/B/C (Explanation 1 to s.234B).
-    relief_89 = min(_pos(inp.get("relief_89")), pre_relief)
+    relief_89 = min(_rupees(_pos(inp.get("relief_89"))), pre_relief)
     if relief_89:
         form = "the prescribed salary-arrears relief form" if year_rules(inp)["tax_year"] else "Form 10E"
         warnings.append(f"Relief under {section(inp, 'salary_relief')} of {round(relief_89):,} applied - {form} must be "
                         "e-filed BEFORE the return, or CPC disallows the relief and raises "
                         "a demand.")
     net_liability = _rupees(_pos(pre_relief - relief_89))
+    # The return form works instalment interest on a base of its own: slab
+    # tax before rounding plus the special-rate lines, surcharge in the
+    # return's ratio, less the rebate, with cess, rounded once.
+    ratio = surcharge_net / tax_after_rebate if tax_after_rebate else 0.0
+    instalment_base = _pos(_rupees(_pos((slab_tax(slab_income, slabs) + tax_special) * (1 + ratio)
+                                        - rebate - marginal_relief_87a) * (1 + CESS_RATE)) - relief_89)
 
     return {
         "regime": regime_key,
@@ -561,6 +563,7 @@ def _compute_regime(inp, regime_key, loss_order, rebate_test):
             # refundable is rounded to ten (s.288B).
             "net_tax_liability": net_liability,
             "total_tax_liability": _r10(net_liability),
+            "instalment_interest_base": instalment_base,
         },
         "warnings": warnings,
     }
@@ -740,11 +743,12 @@ def _report_other_rebate_reading(comp, inp, rules, purpose, today):
         "rebate_87a": tax["rebate_87a"], "marginal_relief_87a": tax["marginal_relief_87a"],
         "net_tax_liability": tax["net_tax_liability"],
         "total_tax_liability": tax["total_tax_liability"],
-        "difference": difference, "regime_total": tax["total_tax_liability"]}
+        "difference": difference, "regime_total": tax["net_tax_liability"]}
     if purpose == "return":
         interest = compute_interest_and_fee(alt, inp, today)
         second["total_interest_and_fee"] = interest["total_interest_and_fee"]
         second["unverified"] = interest.get("unverified", [])
+        second["final_payable_or_refund"] = interest["final_payable_or_refund"]
         second["regime_total"] += interest["total_interest_and_fee"]
     comp["warnings"].append(
         f"Rebate ({section(inp, 'rebate')}): the Rs. 12,00,000 limit is tested here on "
@@ -823,7 +827,6 @@ def compute_interest_and_fee(comp, inp, today=None):
     if filing > due and comp["gross_total_income"] > comp["basic_exemption"]:
         out["234F"] = FEE_234F_LOW if comp["total_income"] <= FEE_234F_INCOME_CUTOFF else FEE_234F_HIGH
 
-    harbour_edge = []
     presumptive = single_presumptive_instalment(inp)
     component = (_ay2026_27_mixed_interest(comp, inp, tds, advance_list, filing)
                  if presumptive else None)
@@ -844,15 +847,13 @@ def compute_interest_and_fee(comp, inp, today=None):
         paid_by = lambda d: sum(_pos(a.get("amount")) for a in advance_list
                                 if (_parse_date(a.get("date")) or filing) <= d)
         total_234c = 0.0
+        instalment_tax = _pos(comp["tax"]["instalment_interest_base"] - tds)
         for cp_date, pct, months, safe_pct in checkpoints:
             if cp_date > filing:
                 continue  # installment not yet due on the computation date
-            required = _rupees(pct * assessed_tax)
+            required = _rupees(pct * instalment_tax)
             paid = paid_by(cp_date)
-            if (safe_pct is not None and paid < required
-                    and abs(paid - _rupees(safe_pct * assessed_tax)) <= SAFE_HARBOUR_ROUNDING):
-                harbour_edge.append(f"{cp_date:%B} ({safe_pct:.0%})")
-            if safe_pct is not None and paid >= _rupees(safe_pct * assessed_tax):
+            if safe_pct is not None and paid >= _rupees(safe_pct * instalment_tax):
                 continue  # safe harbour: 12%/36% paid by Q1/Q2
             if paid < required:
                 total_234c += _floor100(required - paid) * 0.01 * months
@@ -911,14 +912,6 @@ def compute_interest_and_fee(comp, inp, today=None):
             "dividends and winnings arose before the first instalment. If they arose later it may be "
             "overstated, and so may any later interest that follows from applying payments to it first. "
             "Reconcile interest in the official utility with the dates the income arose before paying.")
-    if harbour_edge:
-        out.setdefault("unverified", []).append("234C_safe_harbour_edge")
-        comp["warnings"].append(
-            f"Advance tax paid by the {' and '.join(harbour_edge)} instalment is within "
-            f"Rs. {SAFE_HARBOUR_ROUNDING} of the safe-harbour line ({section(inp, 'deferment_interest')}). "
-            "The department's utility rounds its instalment base in a slightly different order, "
-            "so it can charge instalment interest where this result shows none, or the reverse. "
-            "Take the utility's figure before paying.")
     if any(a["to_fee_and_interest"] and a["tax_still_unpaid"] for a in allocation):
         out["assumptions"].append(
             f"Payments after the year were applied to the fee and interest first, then to tax "
@@ -1053,10 +1046,22 @@ def compute(inp, today=None):
                                     "are informational only.")
         result[rk] = comp
     if len(regimes) == 2:
-        n, o = (result[rk]["tax"]["total_tax_liability"] +
+        # Whole rupees on both sides: the cheaper regime here is never the
+        # one with the higher amount payable after the final rounding.
+        n, o = (result[rk]["tax"]["net_tax_liability"] +
                 result[rk].get("interest_and_fees", {}).get("total_interest_and_fee", 0)
                 for rk in ("new", "old"))
-        better = business_regime or ("new" if (n <= o or belated_lock) else "old")
+        # A difference that disappears when the amount payable is rounded
+        # is no saving: the regimes are level and the default regime stands.
+        finals = [result[rk].get("interest_and_fees", {}).get("final_payable_or_refund")
+                  for rk in ("new", "old")]
+
+        def cheaper(new_total, new_final):
+            level = new_final is not None and new_final == finals[1]
+            return "new" if new_total <= o or level else "old"
+
+        level = finals[0] is not None and finals[0] == finals[1]
+        better = business_regime or ("new" if belated_lock else cheaper(n, finals[0]))
         note = ("Recommendation is on submitted numbers only. Old regime needs "
                 "proofs for every deduction claimed.")
         if business_regime:
@@ -1068,7 +1073,10 @@ def compute(inp, today=None):
                      f"return ({section(inp, 'regime_election')}) - recommendation forced to new.")
         other = result["new"]["tax"].get("rebate_limit_alternative")
         reading_decides = bool(other and not (business_regime or belated_lock)
-                               and (other["regime_total"] <= o) != (n <= o))
+                               and cheaper(other["regime_total"], other.get("final_payable_or_refund"))
+                               != cheaper(n, finals[0]))
+        if level and n != o:
+            note += " Both regimes settle to the same amount after the final rounding."
         if reading_decides:
             note += (" The two readings of the rebate limit point to different regimes: "
                      f"on the other reading the new-regime total is {other['regime_total']:,}"
@@ -1076,7 +1084,7 @@ def compute(inp, today=None):
         result["comparison"] = {
             "new_total": n, "old_total": o,
             "recommended_regime": better,
-            "savings": abs(n - o),
+            "savings": 0 if level else abs(n - o),
             "eligibility_locked": bool(business_regime or belated_lock),
             "conditional": bool(result.get("verification_required")) or reading_decides or any(
                 result[rk].get("input_verification_required") for rk in regimes),
@@ -1212,7 +1220,7 @@ def render_table(result):
         amount("Cess (4%)", t['cess'])
         if t.get("relief_89"):
             amount("Salary-arrears relief", -t['relief_89'])
-        amount("TOTAL TAX", t['total_tax_liability'])
+        amount("TOTAL TAX", t['net_tax_liability'])
         if "advance_tax" in c:
             plan = c["advance_tax"]
             amount("Expected annual TDS/TCS", plan['expected_tds_tcs'])

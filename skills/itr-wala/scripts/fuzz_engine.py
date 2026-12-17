@@ -457,8 +457,8 @@ def run_case(inp, bump_field, bump_delta):
                     other.get("net_tax_liability") != second
                     or other.get("total_tax_liability") != shown
                     or other.get("difference") != second - t["net_tax_liability"]
-                    or (fees is None and other.get("regime_total") != shown)
-                    or (fees is not None and other.get("regime_total") != shown + other.get("total_interest_and_fee", -1))
+                    or (fees is None and other.get("regime_total") != second)
+                    or (fees is not None and other.get("regime_total") != second + other.get("total_interest_and_fee", -1))
                     or (fees is not None and not isinstance(other.get("unverified"), list)))):
                 fail("12-rebate-readings", pre + f"second figure {other} but the other reading gives {second}")
 
@@ -473,8 +473,11 @@ def run_case(inp, bump_field, bump_delta):
     comp = r1.get("comparison")                                # invariant 7
     if comp:
         n, o = comp["new_total"], comp["old_total"]
-        if comp["savings"] != abs(n - o):
-            fail("7-comparison", f"savings={comp['savings']} != |{n} - {o}|")
+        finals = {rk: r1[rk]["interest_and_fees"]["final_payable_or_refund"]
+                  for rk in ("new", "old") if "interest_and_fees" in r1[rk]}
+        level = len(finals) == 2 and finals["new"] == finals["old"]
+        if comp["savings"] != (0 if level else abs(n - o)):
+            fail("7-comparison", f"savings={comp['savings']} with totals {n}, {o} and finals {finals}")
         rec = comp["recommended_regime"]
         business = inp.get("income", {}).get("business_presumptive_income", 0) > 0
         due = date.fromisoformat(inp.get("due_date", f"{int(inp.get('financial_year', '2025-26')[:4])+1}-07-31"))
@@ -483,8 +486,15 @@ def run_case(inp, bump_field, bump_delta):
                   "new" if inp.get("purpose") != "advance_tax" and filing > due else None)
         if locked and rec != locked:
             fail("7-comparison", f"recommended={rec} despite confirmed regime {locked}")
-        if not locked and ((n < o and rec != "new") or (o < n and rec != "old")):
-            fail("7-comparison", f"recommended={rec} but new={n} old={o}")
+        if not locked and ((n < o and rec != "new") or (o < n and rec != ("new" if level else "old"))):
+            fail("7-comparison", f"recommended={rec} but new={n} old={o} finals={finals}")
+        if not locked and len(finals) == 2 and finals[rec] > min(finals.values()):
+            fail("7-comparison", f"recommended={rec} has the higher final amount {finals}")
+        for rk, total in (("new", n), ("old", o)):
+            cost = r1[rk]["tax"]["net_tax_liability"] + r1[rk].get(
+                "interest_and_fees", {}).get("total_interest_and_fee", 0)
+            if total != cost:
+                fail("7-comparison", f"{rk}_total={total} but liability plus charges is {cost}")
 
     paid = inp.get("taxes_paid", {}).get("self_assessment")
     if paid and inp.get("purpose") != "advance_tax":           # invariant 11

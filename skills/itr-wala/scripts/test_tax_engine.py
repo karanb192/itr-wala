@@ -1166,6 +1166,26 @@ class TestInstalmentCutoffs(unittest.TestCase):
         self.assertEqual(result["interest_and_fees"]["234C"], 3_648 + 1_996)
         self.assertEqual(result["interest_and_fees"]["final_payable_or_refund"], 213_240)
 
+    def test_rebate_and_surcharge_together_raise_the_forms_instalment_base(self):
+        # Slab income 12,00,000: tax 60,000, rebated. Equity gain 50,00,000:
+        # (50,00,000 - 1,25,000) x 12.5% = 6,09,375. Surcharge 10% = 60,938,
+        # cess 4% of 6,70,313 = 26,813, liability 6,97,126. The form adds
+        # surcharge before it takes off the rebate: 6,69,375 x (1 + 60,938 /
+        # 6,09,375) - 60,000 = 6,76,313.05, with cess 7,03,366. With the whole
+        # liability paid on 10 June, March is short by 6,240 on that base:
+        # 6,200 x 1% = 62, which the department's utility also charges.
+        result = compute({"financial_year": "2025-26", "regime": "new",
+                          "income": {"other_sources": {"other": 1_200_000},
+                                     "capital_gains": {"ltcg_112a": 5_000_000}},
+                          "taxes_paid": {"advance_tax": [{"date": "2025-06-10", "amount": 697_126}]},
+                          "due_date": "2026-07-31", "filing_date": "2026-07-28"},
+                         today=date(2026, 7, 28))["new"]
+        self.assertEqual((result["tax"]["net_tax_liability"], result["tax"]["instalment_interest_base"]),
+                         (697_126, 703_366))
+        self.assertEqual(result["interest_and_fees"]["234C"], 62)
+        self.assertEqual(result["interest_and_fees"]["final_payable_or_refund"], 60)
+        self.assertTrue(any("adds surcharge before taking off the rebate" in w for w in result["warnings"]))
+
     def test_relief_with_paise_is_carried_in_whole_rupees(self):
         # Salary 15,75,020: tax 1,05,003 + cess 4,200 = 1,09,203. Relief of
         # 1,001.50 is taken as 1,002, leaving 1,08,201. Less TDS 98,202 that
@@ -1208,6 +1228,14 @@ class TestInstalmentCutoffs(unittest.TestCase):
         self.assertEqual((comparison["new_total"], comparison["old_total"]), (117_028, 117_025))
         self.assertEqual((comparison["recommended_regime"], comparison["savings"]), ("new", 0))
         self.assertIn("settle to the same amount", comparison["note"])
+        # Filed a day late the old regime is closed, and the note must not
+        # call it cheaper while the two are level.
+        late = compute({"financial_year": "2025-26", "taxes_paid": {"tds": 115_000},
+                        "income": {"salary": {"gross": 1_625_180, "exempt_allowances": 575_100}},
+                        "due_date": "2026-07-31", "filing_date": "2026-08-01"},
+                       today=date(2026, 8, 1))["comparison"]
+        self.assertEqual((late["recommended_regime"], late["savings"]), ("new", 0))
+        self.assertNotIn("would be cheaper", late["note"])
 
     def test_a_reading_that_decides_by_a_few_rupees_is_still_marked(self):
         # Old: 12,75,000 - 7,07,450 - 50,000 = 5,17,550; tax 12,500 + 3,510

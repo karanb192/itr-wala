@@ -1,10 +1,11 @@
 # Rounding in 1.3.6
 
-Version 1.3.6 rounds in the order the return form does. Most saved results move a
-little: annual tax by ₹10, interest by a few rupees and the final amount payable or
-refundable by ₹10 to ₹30. A few move by more, described under
-[Larger changes](#larger-changes). In 40,000 generated inputs no regime
-recommendation changed.
+Version 1.3.6 rounds in the order the return form does. A saved result can move,
+usually a little: annual tax by ₹10, interest by a few rupees and the final amount
+payable or refundable by ₹10 to ₹30. A few move by more, described under
+[Larger changes](#larger-changes). On 40,000 generated inputs the final amount changed
+in about a quarter of results, and the recommended regime changed in 5, each to a
+regime ₹10 to ₹30 cheaper in the amount payable.
 
 ## What changed
 
@@ -24,8 +25,13 @@ rupees and rounds to ₹10 once, at the amount payable or refundable (section 28
 | Amount payable or refundable | Rounded to ₹10 again | Rounded to ₹10, the only time |
 
 The form's instalment base is slab tax before rounding plus the special-rate lines,
-surcharge in the return's ratio, less the rebate, with cess, rounded once. It can sit a
-rupee from the liability. All four return forms build it this way.
+surcharge in the return's ratio, less the rebate, with cess, rounded once. All four
+return forms build it this way. It usually sits within a rupee of the liability. It is
+higher when a return has both the rebate and surcharge, because the form adds
+surcharge before it takes off the rebate. With slab income of ₹12,00,000, an equity
+LTCG of ₹50,00,000 and the whole liability of ₹6,97,126 paid on 10 June 2025, the form's
+base is ₹7,03,366 and the utility charges ₹62 of instalment interest. Version 1.3.6
+shows the same ₹62, with a warning that says why.
 
 `tax.total_tax_liability` stays in the output as the whole-rupee liability to the
 nearest ₹10. The text report's TOTAL TAX line and the comparison totals now show whole
@@ -75,7 +81,9 @@ returns.
 In the first set 1.3.5 differed by ₹10 in 620 returns, ₹20 in 7, ₹30 in 1 and more in 8.
 Instalment interest now equals the utility's in every return of both sets. On 3,018
 new-regime returns with special-rate income, the whole-rupee liability is the utility's
-figure in 3,009.
+figure in 3,009. On 2,503 more with advance tax paid, 1,019 of them with the rebate and
+surcharge together, the liability is the utility's in 2,474, and in every one of those
+all interest and the final amount are the utility's too.
 
 Version 1.3.4 marked a payment near a safe-harbour line with
 `234C_safe_harbour_edge`, because the engine and the utility could decide that test
@@ -89,8 +97,9 @@ differently. They no longer do, and the mark is no longer produced.
 - **Late-filing interest** is ₹14 and ₹30 below the utility's in 2 of the 3,000
   returns, both filed late with enough advance tax that no shortfall interest is due.
   This version does not change that.
-- **Surcharge relief with crypto gains or winnings** just over a surcharge threshold
-  differs in 8 of the 3,018 returns. It is unchanged here and tracked separately.
+- **Surcharge relief with special-rate income** just over a surcharge threshold
+  differs in 8 of the 3,018 returns and 29 of the 2,503. It is unchanged here and
+  tracked separately.
 - **Income that arose late in the year.** The engine has no dates for capital gains,
   dividends or winnings and charges instalment interest as if they arose before the
   first instalment. Such results still carry `234C_income_timing`.

@@ -34,9 +34,10 @@ resident-individual computation:
      same day never raises interest and lowers the final figure by at least
      the extra amount (one s.288B quantum of tolerance).
  12  The new-regime rebate limit read the other way: the regime is computed
-     again on the other test, a second figure is reported exactly when the
-     two annual taxes differ, it carries that tax, and the reading that
-     counts special-rate income in the limit is never the lower one.
+     and settled again on the other test, a second figure is reported with
+     its warning exactly when the two annual taxes differ, it carries that
+     tax, interest and final amount, and the reading that counts
+     special-rate income in the limit is never the lower one.
  13  Settlement: whole-rupee liability plus interest and fee, less every
      credit and payment, rounds once to ten and equals the final figure.
 
@@ -461,6 +462,17 @@ def run_case(inp, bump_field, bump_delta):
                     or (fees is not None and other.get("regime_total") != second + other.get("total_interest_and_fee", -1))
                     or (fees is not None and not isinstance(other.get("unverified"), list)))):
                 fail("12-rebate-readings", pre + f"second figure {other} but the other reading gives {second}")
+            if (other is not None) != any(w.startswith("Rebate (") for w in c["warnings"]):
+                fail("12-rebate-readings", pre + "second figure and its warning do not go together")
+            if other is not None and fees is not None:
+                settled = tax_engine.compute_interest_and_fee(
+                    tax_engine.compute_regime(inp, "new", "slab_income" if lead == "total_income" else "total_income"),
+                    inp, fuzz_today(inp))
+                if (other.get("total_interest_and_fee") != settled["total_interest_and_fee"]
+                        or other.get("final_payable_or_refund") != settled["final_payable_or_refund"]
+                        or other.get("unverified") != settled.get("unverified", [])):
+                    fail("12-rebate-readings", pre + f"second figure settles as {other} but the other "
+                         f"reading settles to {settled['final_payable_or_refund']}")
 
         base = t["tax_after_rebate"] + t["surcharge"] - t["surcharge_marginal_relief"]
         if abs(t["cess"] - 0.04 * base) > 0.5:                 # invariant 5
@@ -490,6 +502,16 @@ def run_case(inp, bump_field, bump_delta):
             fail("7-comparison", f"recommended={rec} but new={n} old={o} finals={finals}")
         if not locked and len(finals) == 2 and finals[rec] > min(finals.values()):
             fail("7-comparison", f"recommended={rec} has the higher final amount {finals}")
+        other = r1["new"]["tax"].get("rebate_limit_alternative")
+
+        def pick(total, final):
+            return "new" if total <= o or (final is not None and final == finals.get("old")) else "old"
+
+        decides = bool(other and not locked and pick(other["regime_total"], other.get("final_payable_or_refund"))
+                       != pick(n, finals.get("new")))
+        if bool(comp.get("rebate_reading_decides")) != decides or (decides and not comp["conditional"]):
+            fail("7-comparison", f"rebate_reading_decides={comp.get('rebate_reading_decides')} but the other "
+                 f"reading {'changes' if decides else 'does not change'} the cheaper regime")
         for rk, total in (("new", n), ("old", o)):
             cost = r1[rk]["tax"]["net_tax_liability"] + r1[rk].get(
                 "interest_and_fees", {}).get("total_interest_and_fee", 0)

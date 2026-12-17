@@ -525,8 +525,8 @@ def _compute_regime(inp, regime_key, loss_order, rebate_test):
     # tax before rounding plus the special-rate lines, surcharge in the
     # return's ratio, less the rebate, with cess, rounded once.
     ratio = surcharge_net / tax_after_rebate if tax_after_rebate else 0.0
-    instalment_base = _pos(_rupees(_pos((slab_tax(slab_income, slabs) + tax_special) * (1 + ratio)
-                                        - rebate - marginal_relief_87a) * (1 + CESS_RATE)) - relief_89)
+    instalment_base = int(_pos(_rupees(_pos((slab_tax(slab_income, slabs) + tax_special) * (1 + ratio)
+                                            - rebate - marginal_relief_87a) * (1 + CESS_RATE)) - relief_89))
 
     return {
         "regime": regime_key,
@@ -858,6 +858,12 @@ def compute_interest_and_fee(comp, inp, today=None):
             if paid < required:
                 total_234c += _floor100(required - paid) * 0.01 * months
         out["234C"] = int(total_234c)
+        if out["234C"] and comp["tax"]["instalment_interest_base"] > liability + 1:
+            comp["warnings"].append(
+                f"Instalment interest ({section(inp, 'deferment_interest')}): the return form adds surcharge "
+                "before taking off the rebate when it builds its instalment base, so that base "
+                f"(Rs. {_fmt(comp['tax']['instalment_interest_base'])}) is above the tax liability "
+                f"(Rs. {_fmt(liability)}). The interest shown follows the form.")
 
     # 234A runs from the day after the due date and 234B from 1 April, each
     # at 1% a month on the tax still unpaid. A payment made after the year is
@@ -1068,7 +1074,7 @@ def compute(inp, today=None):
             note += " Using the confirmed business regime in force; the other total is hypothetical."
         elif business:
             note += " Business regime eligibility is unverified; this is only a numerical comparison."
-        if belated_lock and o < n:
+        if belated_lock and o < n and not level:
             note += (" Old regime would be cheaper but is unavailable in a belated "
                      f"return ({section(inp, 'regime_election')}) - recommendation forced to new.")
         other = result["new"]["tax"].get("rebate_limit_alternative")

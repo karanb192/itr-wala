@@ -339,12 +339,12 @@ def advance_plan_errors(inp, liability, plan):
         dates = dates[-1:]
     rows = []
     for day, pct in dates if required else []:
-        target = rounded(net * pct / 100)
+        need = Decimal(str(net)) * pct / 100
         by_deadline = sum(p["amount"] for p in taxes.get("advance_tax", []) if p["date"] <= day)
-        rows.append({"due_date": day, "cumulative_percent": pct, "cumulative_required": target,
+        rows.append({"due_date": day, "cumulative_percent": pct, "cumulative_required": rounded(need),
                      "paid_by_deadline": round(by_deadline), "paid_to_date": round(paid),
-                     "shortfall_at_deadline": rounded(max(0, target - by_deadline)),
-                     "outstanding_now": rounded(max(0, target - paid)),
+                     "shortfall_at_deadline": rounded(max(0, need - Decimal(str(by_deadline)))),
+                     "outstanding_now": rounded(max(0, need - Decimal(str(paid)))),
                      "deadline_passed": day < inp["as_of_date"]})
     remaining = rounded(max(0, net - paid))
     upcoming = next((r for r in rows if r["due_date"] >= inp["as_of_date"] and r["outstanding_now"]), None)
@@ -358,7 +358,11 @@ def advance_plan_errors(inp, liability, plan):
                 "advance_tax_paid": round(paid), "annual_remaining": remaining,
                 "excess_advance_tax": rounded(max(0, paid - net)),
                 "schedule": rows, "next_payment": payment}
-    return [key for key, value in expected.items() if plan.get(key) != value]
+    wrong = [key for key, value in expected.items() if plan.get(key) != value]
+    late = plan.get("next_payment")
+    if late and late["kind"] == "year_end_top_up" and rows and inp["as_of_date"] <= rows[-1]["due_date"]:
+        wrong.append("a balance is pushed to the year end while the last instalment is still open")
+    return wrong
 
 
 def run_case(inp, bump_field, bump_delta):
@@ -442,17 +446,19 @@ def run_case(inp, bump_field, bump_delta):
                 fail("12-rebate-readings", pre + "second figure reported for the old regime")
         else:
             lead = tax_engine.year_rules(inp)["rebate_limit_test"]
-            both = {test: tax_engine.compute_regime(inp, "new", test)["tax"]["total_tax_liability"]
+            both = {test: tax_engine.compute_regime(inp, "new", test)["tax"]
                     for test in ("slab_income", "total_income")}
-            second = both["slab_income" if lead == "total_income" else "total_income"]
-            if both[lead] != t["total_tax_liability"] or both["total_income"] < both["slab_income"]:
-                fail("12-rebate-readings", pre + f"readings {both} against {t['total_tax_liability']}")
-            if (other is not None) != (second != t["total_tax_liability"]) or (other is not None and (
-                    other.get("total_tax_liability") != second
-                    or other.get("difference") != second - t["total_tax_liability"]
-                    or other.get("regime_total", -1) < second
-                    or (fees is None and other.get("regime_total") != second)
-                    or (fees is not None and other.get("regime_total") != second + other.get("total_interest_and_fee", -1))
+            net = {test: tax["net_tax_liability"] for test, tax in both.items()}
+            alt = both["slab_income" if lead == "total_income" else "total_income"]
+            second, shown = alt["net_tax_liability"], alt["total_tax_liability"]
+            if net[lead] != t["net_tax_liability"] or net["total_income"] < net["slab_income"]:
+                fail("12-rebate-readings", pre + f"readings {net} against {t['net_tax_liability']}")
+            if (other is not None) != (second != t["net_tax_liability"]) or (other is not None and (
+                    other.get("net_tax_liability") != second
+                    or other.get("total_tax_liability") != shown
+                    or other.get("difference") != second - t["net_tax_liability"]
+                    or (fees is None and other.get("regime_total") != shown)
+                    or (fees is not None and other.get("regime_total") != shown + other.get("total_interest_and_fee", -1))
                     or (fees is not None and not isinstance(other.get("unverified"), list)))):
                 fail("12-rebate-readings", pre + f"second figure {other} but the other reading gives {second}")
 

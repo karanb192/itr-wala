@@ -961,6 +961,28 @@ class TestRebateLimitReadings(unittest.TestCase):
         # The engine has no dates for the gain, so that instalment interest is unverified.
         self.assertEqual(second["unverified"], ["234C_income_timing"])
 
+    def test_a_few_rupees_between_the_readings_still_show(self):
+        # Slab income 4,00,060 carries tax of 3, rebated on the department's
+        # test. Equity gain 9,00,000: (9,00,000 - 1,25,000) x 12.5% = 96,875,
+        # cess 3,875, liability 1,00,750. Less TDS 90,751 leaves 9,999, under
+        # the 10,000 floor: no interest. On the section's wording the 3 stays:
+        # 96,878 + 3,875 = 1,00,753, leaving 10,002. Both show as 1,00,750 to
+        # the nearest ten, yet the second owes instalment interest of
+        # (1,500 + 4,500 + 7,500) x 3% + 10,000 x 1% = 505 and shortfall
+        # interest of 10,000 x 1% x 4 months = 400.
+        result = compute({"financial_year": "2025-26", "regime": "new", "due_date": "2026-07-31",
+                          "filing_date": "2026-07-28", "taxes_paid": {"tds": 90_751},
+                          "income": {"other_sources": {"other": 400_060},
+                                     "capital_gains": {"ltcg_112a": 900_000}}},
+                         today=date(2026, 7, 28))
+        tax = result["new"]["tax"]
+        self.assertEqual((tax["net_tax_liability"], tax["total_tax_liability"]), (100_750, 100_750))
+        self.assertEqual(result["new"]["interest_and_fees"]["total_interest_and_fee"], 0)
+        second = tax["rebate_limit_alternative"]
+        self.assertEqual((second["net_tax_liability"], second["total_tax_liability"]), (100_753, 100_750))
+        self.assertEqual(second["difference"], 3)
+        self.assertEqual(second["total_interest_and_fee"], 905)
+
     def test_surcharge_caution_survives_the_rebate(self):
         # Income 50,80,000, just over the 50,00,000 surcharge line. Without
         # the rebate the engine grants an estimated marginal relief and says
@@ -1506,6 +1528,20 @@ class TestIncomeYearsAndAdvanceTax(unittest.TestCase):
         for inp in cases:
             with self.subTest(inp=inp), self.assertRaises(ValueError):
                 compute(inp)
+
+    def test_last_instalment_is_not_pushed_to_the_year_end(self):
+        # Liability 1,09,203 (tax 1,05,003 + cess 4,200). With 1,09,196 paid,
+        # 7 remains: it rounds to 10 and is due with the March instalment,
+        # not as a 31 March top-up.
+        result = compute({"financial_year": "2026-27", "purpose": "advance_tax", "regime": "new",
+                          "as_of_date": "2027-03-01",
+                          "income": {"other_sources": {"other": 1_500_020}},
+                          "taxes_paid": {"advance_tax": [{"date": "2026-06-10", "amount": 109_196}]}})
+        plan = result["new"]["advance_tax"]
+        self.assertEqual(plan["annual_tax_liability"], 109_203)
+        self.assertEqual(plan["annual_remaining"], 10)
+        self.assertEqual(plan["next_payment"],
+                         {"due_date": "2027-03-15", "amount": 10, "kind": "instalment"})
 
     def test_planning_refuses_future_challans_and_self_assessment(self):
         for field, payment in (("advance_tax", {"date": "2027-03-15", "amount": 50_000}),

@@ -730,13 +730,15 @@ def _report_other_rebate_reading(comp, inp, rules, purpose, today):
             "Surcharge: income is just above a surcharge threshold. With the rebate in this result the "
             "engine computes no marginal relief; on the other reading of the rebate limit it does, and "
             "that relief is an estimate on a mixed return. Cross-check the surcharge with the portal utility.")
-    difference = tax["total_tax_liability"] - comp["tax"]["total_tax_liability"]
+    # Whole rupees: a few rupees can cross the advance-tax floor and change interest.
+    difference = tax["net_tax_liability"] - comp["tax"]["net_tax_liability"]
     if not difference:
         return
     sources = rules["rebate_limit_sources"]
     second = comp["tax"]["rebate_limit_alternative"] = {
         "limit_tested_on": REBATE_LIMIT_TESTS[other], "source": sources[other],
         "rebate_87a": tax["rebate_87a"], "marginal_relief_87a": tax["marginal_relief_87a"],
+        "net_tax_liability": tax["net_tax_liability"],
         "total_tax_liability": tax["total_tax_liability"],
         "difference": difference, "regime_total": tax["total_tax_liability"]}
     if purpose == "return":
@@ -748,7 +750,7 @@ def _report_other_rebate_reading(comp, inp, rules, purpose, today):
         f"Rebate ({section(inp, 'rebate')}): the Rs. 12,00,000 limit is tested here on "
         f"{REBATE_LIMIT_TESTS[lead]}, following {sources[lead]}. Tested on "
         f"{REBATE_LIMIT_TESTS[other]}, following {sources[other]}, the annual tax is "
-        f"Rs. {tax['total_tax_liability']:,} (Rs. {abs(difference):,} "
+        f"Rs. {tax['net_tax_liability']:,} (Rs. {abs(difference):,} "
         f"{'more' if difference > 0 else 'less'}). {rules['rebate_limit_caution']}")
 
 
@@ -1110,22 +1112,23 @@ def compute_advance_plan(comp, inp, rules):
     if liable:
         for deadline, pct, _, _ in advance_schedule(
                 rules, single_presumptive_instalment(inp)):
-            target = _r10(net * pct)
+            # Amounts still to pay are rounded from the whole-rupee need, so the
+            # last instalment and the annual balance cannot disagree by a rounding.
+            need = net * pct
             paid_by = sum(a for d, a in payments if d <= deadline)
             schedule.append({"due_date": deadline.isoformat(),
                              "cumulative_percent": int(pct * 100),
-                             "cumulative_required": target,
+                             "cumulative_required": _r10(need),
                              "paid_by_deadline": round(paid_by),
-                             "shortfall_at_deadline": _r10(_pos(target - paid_by)),
+                             "shortfall_at_deadline": _r10(_pos(need - paid_by)),
                              "paid_to_date": round(paid),
-                             "outstanding_now": _r10(_pos(target - paid)),
+                             "outstanding_now": _r10(_pos(need - paid)),
                              "deadline_passed": deadline < as_of})
     upcoming = next((s for s in schedule if not s["deadline_passed"] and s["outstanding_now"] > 0), None)
     next_payment = None
     if liable and _r10(_pos(net - paid)) > 0:
-        target = upcoming["cumulative_required"] if upcoming else net
         next_payment = {"due_date": upcoming["due_date"] if upcoming else end.isoformat(),
-                        "amount": _r10(_pos(target - paid)),
+                        "amount": upcoming["outstanding_now"] if upcoming else _r10(_pos(net - paid)),
                         "kind": "instalment" if upcoming else "year_end_top_up"}
     assumptions = ["Annual figures are user-approved estimates, not a filed return.",
                    "Expected TDS/TCS covers the full income year, not only credits seen today.",
@@ -1188,7 +1191,7 @@ def render_table(result):
             add("  Provisional figures: resolve these checks before filing or payment.")
         other = t.get("rebate_limit_alternative")
         if other:
-            add(f"  REBATE LIMIT: Rs. {_fmt(other['total_tax_liability'])} when the limit is tested on "
+            add(f"  REBATE LIMIT: Rs. {_fmt(other['net_tax_liability'])} when the limit is tested on "
                 f"{other['limit_tested_on']} ({other['source']}). See the warnings.")
         amount("Gross total income", c['gross_total_income'])
         amount("Deductions", c['deductions_total'])

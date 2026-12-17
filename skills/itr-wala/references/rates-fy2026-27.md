@@ -41,7 +41,7 @@ schema identifiers; `sections` and the rendered output identify the applicable l
 | Other LTCG | s.197 | 12.5% without indexation; property tax-cap exception is unsupported |
 | VDA / winnings | s.194(1), Table 4 / Tables 1,5 | 30%; no basic-exemption absorption; no new rebate against this tax |
 | Surcharge / cess | Finance Act 2026 s.3(4)(b), Table Sl.10; s.3(15); First Schedule Part I-B | 10/15/25/37% old, new capped at 25%; 15% dividend/CG tax ceiling; marginal relief; 4% cess. Existing proportional-mixture approximation is warned |
-| Rounding | s.516 | Nearest ₹10, half-up, for total income and payable/refundable amount |
+| Rounding | s.516 | Nearest ₹10, half-up, for total income and payable/refundable amount. Tax lines are carried in whole rupees as `tax.net_tax_liability`, the order the AY 2026-27 return form uses; no form exists yet for this year |
 
 Statutory source for the table: [amended Act](https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf)
 and [Finance Act 2026](https://egazette.gov.in/WriteReadData/2026/271439.pdf).

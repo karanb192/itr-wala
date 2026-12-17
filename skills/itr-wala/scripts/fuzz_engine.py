@@ -14,8 +14,9 @@ resident-individual computation:
   4  Bounds: rebate (s.87A / s.156) <= 60,000 (new) / 12,500 (old); interest >= 0;
      234F in {0, 1000, 5000}; surcharge marginal relief <= surcharge;
      rebate and its marginal relief never both positive.
-  5  Cess equals 4% of (tax_after_rebate + surcharge - relief) within 1 rupee.
-  6  total_tax_liability reconciles with its components within 10 rupees.
+  5  Cess equals 4% of (tax_after_rebate + surcharge - relief), rounded to the rupee.
+  6  net_tax_liability equals its whole-rupee components exactly, and
+     total_tax_liability is that figure rounded to ten.
   7  Regime comparison: savings == |new - old| and the recommendation is
      the cheaper regime.
   8  New-regime monotonicity: adding 1,000..1,00,000 of income to one field
@@ -33,9 +34,12 @@ resident-individual computation:
      same day never raises interest and lowers the final figure by at least
      the extra amount (one s.288B quantum of tolerance).
  12  The new-regime rebate limit read the other way: the regime is computed
-     again on the other test, a second figure is reported exactly when the
-     two annual taxes differ, it carries that tax, and the reading that
-     counts special-rate income in the limit is never the lower one.
+     and settled again on the other test, a second figure is reported with
+     its warning exactly when the two annual taxes differ, it carries that
+     tax, interest and final amount, and the reading that counts
+     special-rate income in the limit is never the lower one.
+ 13  Settlement: whole-rupee liability plus interest and fee, less every
+     credit and payment, rounds once to ten and equals the final figure.
 
 Zero dependencies (Python 3.9+ stdlib). Fully deterministic for a given
 --seed: every random draw flows from one random.Random(seed).
@@ -336,12 +340,12 @@ def advance_plan_errors(inp, liability, plan):
         dates = dates[-1:]
     rows = []
     for day, pct in dates if required else []:
-        target = rounded(net * pct / 100)
+        need = Decimal(str(net)) * pct / 100
         by_deadline = sum(p["amount"] for p in taxes.get("advance_tax", []) if p["date"] <= day)
-        rows.append({"due_date": day, "cumulative_percent": pct, "cumulative_required": target,
+        rows.append({"due_date": day, "cumulative_percent": pct, "cumulative_required": rounded(need),
                      "paid_by_deadline": round(by_deadline), "paid_to_date": round(paid),
-                     "shortfall_at_deadline": rounded(max(0, target - by_deadline)),
-                     "outstanding_now": rounded(max(0, target - paid)),
+                     "shortfall_at_deadline": rounded(max(0, need - Decimal(str(by_deadline)))),
+                     "outstanding_now": rounded(max(0, need - Decimal(str(paid)))),
                      "deadline_passed": day < inp["as_of_date"]})
     remaining = rounded(max(0, net - paid))
     upcoming = next((r for r in rows if r["due_date"] >= inp["as_of_date"] and r["outstanding_now"]), None)
@@ -350,12 +354,16 @@ def advance_plan_errors(inp, liability, plan):
         payment = {"due_date": upcoming["due_date"] if upcoming else f"{y + 1}-03-31",
                    "amount": upcoming["outstanding_now"] if upcoming else remaining,
                    "kind": "instalment" if upcoming else "year_end_top_up"}
-    expected = {"expected_tds_tcs": round(credit), "net_advance_tax_liability": rounded(net),
+    expected = {"expected_tds_tcs": round(credit), "net_advance_tax_liability": round(net),
                 "senior_exempt": exempt, "advance_tax_required": required,
                 "advance_tax_paid": round(paid), "annual_remaining": remaining,
                 "excess_advance_tax": rounded(max(0, paid - net)),
                 "schedule": rows, "next_payment": payment}
-    return [key for key, value in expected.items() if plan.get(key) != value]
+    wrong = [key for key, value in expected.items() if plan.get(key) != value]
+    late = plan.get("next_payment")
+    if late and late["kind"] == "year_end_top_up" and rows and inp["as_of_date"] <= rows[-1]["due_date"]:
+        wrong.append("a balance is pushed to the year end while the last instalment is still open")
+    return wrong
 
 
 def run_case(inp, bump_field, bump_delta):
@@ -400,7 +408,7 @@ def run_case(inp, bump_field, bump_delta):
             if fees["234F"] not in (0, 1_000, 5_000):
                 fail("4-bounds", pre + f"234F={fees['234F']} not in {{0, 1000, 5000}}")
         else:
-            mismatches = advance_plan_errors(inp, t["total_tax_liability"], c["advance_tax"])
+            mismatches = advance_plan_errors(inp, t["net_tax_liability"], c["advance_tax"])
             if mismatches:
                 fail("9-advance-plan", pre + "input-derived plan mismatch: " + ", ".join(mismatches))
         if fees:                                               # invariant 11
@@ -409,7 +417,7 @@ def run_case(inp, bump_field, bump_delta):
                    for a in rows):
                 fail("11-payments", pre + "a payment does not split into charges, tax and excess")
             paid = inp.get("taxes_paid", {})
-            net = max(0, t["total_tax_liability"] - sum(paid.get(k, 0) for k in ("tds", "tcs"))
+            net = max(0, t["net_tax_liability"] - sum(paid.get(k, 0) for k in ("tds", "tcs"))
                       - sum(a["amount"] for a in paid.get("advance_tax", [])))
             if sum(a["to_tax"] for a in rows) > net + 0.011:
                 fail("11-payments", pre + "more applied to tax than was due")
@@ -418,6 +426,16 @@ def run_case(inp, bump_field, bump_delta):
                 fail("11-payments", pre + "allocation rows do not match the payments entered")
             if sum(a["to_fee_and_interest"] for a in rows) > fees["total_interest_and_fee"] + 0.011:
                 fail("11-payments", pre + "more applied to fee and interest than was charged")
+            # invariant 13: whole-rupee liability, charges and credits settle
+            # to the final figure with one rounding to ten.
+            balance = (t["net_tax_liability"] + fees["total_interest_and_fee"]
+                       - sum(paid.get(k, 0) for k in ("tds", "tcs"))
+                       - sum(a["amount"] for k in ("advance_tax", "self_assessment")
+                             for a in paid.get(k, [])))
+            settled = (-1 if balance < 0 else 1) * int((round(abs(balance), 2) + 5) // 10 * 10)
+            if fees["final_payable_or_refund"] != settled:
+                fail("13-settlement", pre + f"final {fees['final_payable_or_refund']} but liability, "
+                     f"charges and credits settle to {settled}")
         if t["surcharge_marginal_relief"] > t["surcharge"]:
             fail("4-bounds", pre + f"surcharge_marginal_relief="
                  f"{t['surcharge_marginal_relief']} > surcharge={t['surcharge']}")
@@ -429,32 +447,49 @@ def run_case(inp, bump_field, bump_delta):
                 fail("12-rebate-readings", pre + "second figure reported for the old regime")
         else:
             lead = tax_engine.year_rules(inp)["rebate_limit_test"]
-            both = {test: tax_engine.compute_regime(inp, "new", test)["tax"]["total_tax_liability"]
+            both = {test: tax_engine.compute_regime(inp, "new", test)["tax"]
                     for test in ("slab_income", "total_income")}
-            second = both["slab_income" if lead == "total_income" else "total_income"]
-            if both[lead] != t["total_tax_liability"] or both["total_income"] < both["slab_income"]:
-                fail("12-rebate-readings", pre + f"readings {both} against {t['total_tax_liability']}")
-            if (other is not None) != (second != t["total_tax_liability"]) or (other is not None and (
-                    other.get("total_tax_liability") != second
-                    or other.get("difference") != second - t["total_tax_liability"]
-                    or other.get("regime_total", -1) < second
+            net = {test: tax["net_tax_liability"] for test, tax in both.items()}
+            alt = both["slab_income" if lead == "total_income" else "total_income"]
+            second, shown = alt["net_tax_liability"], alt["total_tax_liability"]
+            if net[lead] != t["net_tax_liability"] or net["total_income"] < net["slab_income"]:
+                fail("12-rebate-readings", pre + f"readings {net} against {t['net_tax_liability']}")
+            if (other is not None) != (second != t["net_tax_liability"]) or (other is not None and (
+                    other.get("net_tax_liability") != second
+                    or other.get("total_tax_liability") != shown
+                    or other.get("difference") != second - t["net_tax_liability"]
                     or (fees is None and other.get("regime_total") != second)
                     or (fees is not None and other.get("regime_total") != second + other.get("total_interest_and_fee", -1))
                     or (fees is not None and not isinstance(other.get("unverified"), list)))):
                 fail("12-rebate-readings", pre + f"second figure {other} but the other reading gives {second}")
+            if (other is not None) != any(w.startswith("Rebate (") for w in c["warnings"]):
+                fail("12-rebate-readings", pre + "second figure and its warning do not go together")
+            if other is not None and fees is not None:
+                settled = tax_engine.compute_interest_and_fee(
+                    tax_engine.compute_regime(inp, "new", "slab_income" if lead == "total_income" else "total_income"),
+                    inp, fuzz_today(inp))
+                if (other.get("total_interest_and_fee") != settled["total_interest_and_fee"]
+                        or other.get("final_payable_or_refund") != settled["final_payable_or_refund"]
+                        or other.get("unverified") != settled.get("unverified", [])):
+                    fail("12-rebate-readings", pre + f"second figure settles as {other} but the other "
+                         f"reading settles to {settled['final_payable_or_refund']}")
 
         base = t["tax_after_rebate"] + t["surcharge"] - t["surcharge_marginal_relief"]
-        if abs(t["cess"] - 0.04 * base) > 1:                   # invariant 5
+        if abs(t["cess"] - 0.04 * base) > 0.5:                 # invariant 5
             fail("5-cess", pre + f"cess={t['cess']} but 4% of {base} = {0.04 * base:.2f}")
-        if abs(t["total_tax_liability"] - (base + t["cess"])) > 10:   # invariant 6
-            fail("6-liability", pre + f"total_tax_liability={t['total_tax_liability']} "
-                 f"vs components {base + t['cess']}")
+        owed = max(0, base + t["cess"] - t["relief_89"])       # invariant 6
+        if t["net_tax_liability"] != owed or abs(t["total_tax_liability"] - owed) > 5:
+            fail("6-liability", pre + f"net_tax_liability={t['net_tax_liability']}, "
+                 f"total_tax_liability={t['total_tax_liability']} vs components {owed}")
 
     comp = r1.get("comparison")                                # invariant 7
     if comp:
         n, o = comp["new_total"], comp["old_total"]
-        if comp["savings"] != abs(n - o):
-            fail("7-comparison", f"savings={comp['savings']} != |{n} - {o}|")
+        finals = {rk: r1[rk]["interest_and_fees"]["final_payable_or_refund"]
+                  for rk in ("new", "old") if "interest_and_fees" in r1[rk]}
+        level = len(finals) == 2 and finals["new"] == finals["old"]
+        if comp["savings"] != (0 if level else abs(n - o)):
+            fail("7-comparison", f"savings={comp['savings']} with totals {n}, {o} and finals {finals}")
         rec = comp["recommended_regime"]
         business = inp.get("income", {}).get("business_presumptive_income", 0) > 0
         due = date.fromisoformat(inp.get("due_date", f"{int(inp.get('financial_year', '2025-26')[:4])+1}-07-31"))
@@ -463,8 +498,25 @@ def run_case(inp, bump_field, bump_delta):
                   "new" if inp.get("purpose") != "advance_tax" and filing > due else None)
         if locked and rec != locked:
             fail("7-comparison", f"recommended={rec} despite confirmed regime {locked}")
-        if not locked and ((n < o and rec != "new") or (o < n and rec != "old")):
-            fail("7-comparison", f"recommended={rec} but new={n} old={o}")
+        if not locked and ((n < o and rec != "new") or (o < n and rec != ("new" if level else "old"))):
+            fail("7-comparison", f"recommended={rec} but new={n} old={o} finals={finals}")
+        if not locked and len(finals) == 2 and finals[rec] > min(finals.values()):
+            fail("7-comparison", f"recommended={rec} has the higher final amount {finals}")
+        other = r1["new"]["tax"].get("rebate_limit_alternative")
+
+        def pick(total, final):
+            return "new" if total <= o or (final is not None and final == finals.get("old")) else "old"
+
+        decides = bool(other and not locked and pick(other["regime_total"], other.get("final_payable_or_refund"))
+                       != pick(n, finals.get("new")))
+        if bool(comp.get("rebate_reading_decides")) != decides or (decides and not comp["conditional"]):
+            fail("7-comparison", f"rebate_reading_decides={comp.get('rebate_reading_decides')} but the other "
+                 f"reading {'changes' if decides else 'does not change'} the cheaper regime")
+        for rk, total in (("new", n), ("old", o)):
+            cost = r1[rk]["tax"]["net_tax_liability"] + r1[rk].get(
+                "interest_and_fees", {}).get("total_interest_and_fee", 0)
+            if total != cost:
+                fail("7-comparison", f"{rk}_total={total} but liability plus charges is {cost}")
 
     paid = inp.get("taxes_paid", {}).get("self_assessment")
     if paid and inp.get("purpose") != "advance_tax":           # invariant 11

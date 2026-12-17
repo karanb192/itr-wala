@@ -232,11 +232,6 @@ interest ignores when the capital gains, dividends or winnings arose and may be
 overstated, together with the interest that follows from it. Say so, and have the user
 reconcile interest in the official utility before paying.
 
-If it lists `234C_safe_harbour_edge`, advance tax paid by June or September is within
-Rs. 5 of the 12% or 36% safe-harbour line. The engine and the utility round the tax
-differently, so the utility can charge instalment interest where the result shows none,
-or the reverse. Say so, and have the user take the utility's figure before paying.
-
 If the new regime's `tax.rebate_limit_alternative` appears, the Rs. 12,00,000 rebate
 limit has two readings for this return. Show both annual-tax figures, say which one
 the result uses and relay the engine's rebate warning in full. Never drop the second

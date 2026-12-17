@@ -70,6 +70,16 @@ also distinguishes these two legal years.
 
 ## Existing-user calculation correction
 
+**Version 1.3.6 rounds in the order the return form does.** Tax is carried in whole
+rupees and rounded to ₹10 once, at the amount payable or refundable, and instalment
+interest uses the return form's own base. A saved result can move, usually by ₹10 in
+annual tax, a few rupees in interest and ₹10 to ₹30 in the final amount; about a
+quarter of generated results change their final amount. A few move by more: when
+advance tax sits on a 12% or 36% safe-harbour line or on the 90% line, or tax after TDS
+is within a few rupees of ₹10,000, interest can change by hundreds or thousands of rupees.
+On 3,000 generated returns the final amount differed from the department utility's
+figure in 636 before and in 10 now. See [what changed and what still differs](docs/rounding-1.3.6.md).
+
 **Version 1.3.5 leads with the department's rebate figure for FY 2025-26.** In the new
 regime, with capital gains, crypto gains or winnings taking total income above
 ₹12 lakh, and other income between ₹4 lakh and about ₹12.7 lakh, the department's
@@ -123,9 +133,9 @@ itr-wala splits the work the way it should be split:
 
 The math is defended in three layers, all shipped in the repo and run in CI on every commit:
 
-1. **134 tax tests** covering hand-derived rupee expectations and output guards: both readings of the new-regime rebate limit, marginal relief, both-year rate goldens, surcharge and loss set-off, challan dates, payments applied to fee and interest before tax, expected credits, senior exemption and mixed presumptive income.
+1. **142 tax tests** covering hand-derived rupee expectations and output guards: both readings of the new-regime rebate limit, marginal relief, both-year rate goldens, surcharge and loss set-off, challan dates, payments applied to fee and interest before tax, expected credits, senior exemption and mixed presumptive income.
 2. **141 validator tests** reject malformed, mistyped, PAN-bearing or wrong-year inputs, forecasts mixed into returns, payments dated after the filing date or the planning date, and Form 16 figures with no gross salary entered.
-3. **A property-based fuzzer** (`scripts/fuzz_engine.py`) checks determinism, rounding, cess, component totals, comparisons, income monotonicity, payment targets and how each payment splits between charges, tax still due and excess. CI runs 3,000 cases for each year/purpose combination, 12,000 per Python version. The 1.3.0 engine passed a 360,000-case sweep (90,000 per combination, seed 42). The earlier FY 2025-26 release also underwent its 350,000+ case sweep.
+3. **A property-based fuzzer** (`scripts/fuzz_engine.py`) checks determinism, rounding, cess, component totals, settlement of the final amount, comparisons, income monotonicity, payment targets and how each payment splits between charges, tax still due and excess. CI runs 3,000 cases for each year/purpose combination, 12,000 per Python version. The 1.3.0 engine passed a 360,000-case sweep (90,000 per combination, seed 42). The earlier FY 2025-26 release also underwent its 350,000+ case sweep.
 
 The skill runs the golden suite in front of you before touching your return:
 
@@ -168,7 +178,7 @@ Income-tax Act, 1961
   s.111A STCG (equity)                                      9,000
   s.112A LTCG (equity)                                      4,375
   Cess (4%)                                                11,552
-  TOTAL TAX                                              3,00,350
+  TOTAL TAX                                              3,00,352
   Instalment interest s.234C                                  366
   NET PAYABLE (-ve=refund)                                    720
 
@@ -180,14 +190,14 @@ Income-tax Act, 1961
   s.111A STCG (equity)                                      9,000
   s.112A LTCG (equity)                                      4,375
   Cess (4%)                                                13,067
-  TOTAL TAX                                              3,39,730
+  TOTAL TAX                                              3,39,732
   Advance-tax shortfall interest s.234B                     1,588
   Instalment interest s.234C                                2,209
   NET PAYABLE (-ve=refund)                                 43,530
 
 ================================================================
   RECOMMENDED: NEW regime (saves Rs. 42,811)
-  New: 3,00,716   Old: 3,43,527
+  New: 3,00,718   Old: 3,43,529
 ```
 
 An advance-tax estimate is reproducible too:

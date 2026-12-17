@@ -26,7 +26,7 @@ schema identifiers; `sections` and the rendered output identify the applicable l
 | Covered rule | TY 2026-27 law | Engine treatment |
 |---|---|---|
 | New slabs | s.202(1) | Up to ₹4L nil; ₹4-8L 5%; ₹8-12L 10%; ₹12-16L 15%; ₹16-20L 20%; ₹20-24L 25%; above ₹24L 30% |
-| New rebate | s.156(2)/(3) | Total income up to ₹12L; rebate up to ₹60,000 against slab tax only. Special-rate income counts towards eligibility. Marginal relief uses total tax minus income above ₹12L, capped at slab tax |
+| New rebate | s.156(2)/(3) | Total income up to ₹12L; rebate up to ₹60,000 against slab tax only. The lead figure counts special-rate income towards eligibility, following the section's wording; marginal relief uses total tax minus income above ₹12L, capped at slab tax. No return utility exists for this year. The department's AY 2026-27 utilities left special-rate income out of the earlier Act's limit, and the tax on that test is reported beside the lead as `tax.rebate_limit_alternative` |
 | Old slabs | Finance Act 2026 s.3(1), First Schedule Part I-B, Paragraph A; Part III for advance tax | Nil up to ₹2.5L / ₹3L / ₹5L by age; 5% up to ₹5L where applicable, 20% ₹5-10L, 30% above ₹10L |
 | Old rebate | s.156(1), s.198(7) | ₹12,500 up to ₹5L total income; no rebate against equity LTCG. Existing conservative VDA/winnings exclusion and special-gain portal warning remain |
 | Salary deductions | s.19(1), Table 1/2; s.202(2) | ₹75,000 standard new, ₹50,000 old; actual professional tax old only; eligible retirement exemptions both |

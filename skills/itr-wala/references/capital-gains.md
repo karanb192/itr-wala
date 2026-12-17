@@ -95,9 +95,12 @@ The engine computes 234C from full-year assessed tax against the standard cumula
 
 For residents, if slab-rate income is below the basic exemption (4,00,000 new regime; 2,50,000/3,00,000/5,00,000 old regime by age), the unused exemption absorbs special-rate gains. Engine order (beneficial, highest rate first): 111A @ 20% → 112A → 112 other. VDA never participates (s.115BBH). In the output, each `tax.special` row shows `income` vs `taxable`; the difference is the exemption absorbed (the 112A row's difference also includes the 1,25,000 exemption).
 
-New rebate: the ₹12L test uses TOTAL income, including special-rate gains;
-the ₹60,000 deduction offsets slab tax only. Marginal relief is likewise
-capped at slab tax. Old rebate uses ₹5L total income / ₹12,500 and excludes
+New rebate: the ₹60,000 deduction offsets slab tax only, and so does marginal
+relief. The ₹12L test is read two ways. FY 2025-26 leads with the department's
+return utilities, which leave special-rate gains out of the test; TY 2026-27
+leads with the section's wording, which counts them. When the two differ the
+output reports the other figure as `tax.rebate_limit_alternative` with a
+warning: narrate both, see [the rebate note](https://github.com/karanb192/itr-wala/blob/main/docs/rebate-correction.md). Old rebate uses ₹5L total income / ₹12,500 and excludes
 equity LTCG; its special-gain processing warning remains. Sources:
 [Finance Act 2025 s.20](https://egazette.gov.in/WriteReadData/2025/262125.pdf),
 [2025 Act ss.156/198](https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf).

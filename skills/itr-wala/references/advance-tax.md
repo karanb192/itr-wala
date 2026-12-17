@@ -53,10 +53,14 @@ figures verbatim. Review annual tax, credits, payments, dates and both regimes.
 Confirm which regime the user can legally use and identify ONE payment plan;
 the other is a comparison. A cheaper calculation does not establish eligibility
 to change regimes. When both are legally available, present the recommended
-regime's plan unless the user chooses the other one. Before a planned sale, warn
+regime's plan unless the user chooses the other one. When
+`comparison.rebate_reading_decides` is true, recommend neither: show both regimes'
+plans and both rebate figures, and have the user choose the regime first. Before a planned sale, warn
 that special-rate gains can reduce the new-regime rebate or marginal relief when
 total income exceeds ₹12 lakh. Recompute a user-approved scenario before the sale;
-do not predict gains. See [the rebate correction](https://github.com/karanb192/itr-wala/blob/main/docs/rebate-correction.md).
+do not predict gains. The plan keeps the higher of the two readings of the rebate
+limit so that instalments are not short; relay the engine's rebate warning, which
+gives the lower figure. See [the rebate note](https://github.com/karanb192/itr-wala/blob/main/docs/rebate-correction.md).
 
 Standard cumulative targets are 15%, 45%, 75%, 100% by 15 June, 15 September,
 15 December and 15 March. Plans always show those statutory dates. Interest on a filed

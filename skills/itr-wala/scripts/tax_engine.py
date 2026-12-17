@@ -453,7 +453,8 @@ def _compute_regime(inp, regime_key, loss_order, rebate_test):
                 rebate = min(tax_slab, NEW_REGIME["rebate_87a_max"])
             else:
                 excess = tested - NEW_REGIME["rebate_87a_limit"]
-                mr87a = min(tax_slab, _pos(tax_slab + (tax_special if on_total else 0) - excess))
+                # Income entered with paise can leave a fraction here; the return's line is whole rupees.
+                mr87a = _rupees(min(tax_slab, _pos(tax_slab + (tax_special if on_total else 0) - excess)))
         else:
             if total_income <= OLD_REGIME["rebate_87a_limit"]:
                 # The FA 2025 special-rate denial amended only the new-regime

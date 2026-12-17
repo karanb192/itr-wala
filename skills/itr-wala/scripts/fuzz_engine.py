@@ -14,8 +14,9 @@ resident-individual computation:
   4  Bounds: rebate (s.87A / s.156) <= 60,000 (new) / 12,500 (old); interest >= 0;
      234F in {0, 1000, 5000}; surcharge marginal relief <= surcharge;
      rebate and its marginal relief never both positive.
-  5  Cess equals 4% of (tax_after_rebate + surcharge - relief) within 1 rupee.
-  6  total_tax_liability reconciles with its components within 10 rupees.
+  5  Cess equals 4% of (tax_after_rebate + surcharge - relief), rounded to the rupee.
+  6  net_tax_liability equals its whole-rupee components exactly, and
+     total_tax_liability is that figure rounded to ten.
   7  Regime comparison: savings == |new - old| and the recommendation is
      the cheaper regime.
   8  New-regime monotonicity: adding 1,000..1,00,000 of income to one field
@@ -36,6 +37,8 @@ resident-individual computation:
      again on the other test, a second figure is reported exactly when the
      two annual taxes differ, it carries that tax, and the reading that
      counts special-rate income in the limit is never the lower one.
+ 13  Settlement: whole-rupee liability plus interest and fee, less every
+     credit and payment, rounds once to ten and equals the final figure.
 
 Zero dependencies (Python 3.9+ stdlib). Fully deterministic for a given
 --seed: every random draw flows from one random.Random(seed).
@@ -418,7 +421,7 @@ def run_case(inp, bump_field, bump_delta):
                 fail("11-payments", pre + "allocation rows do not match the payments entered")
             if sum(a["to_fee_and_interest"] for a in rows) > fees["total_interest_and_fee"] + 0.011:
                 fail("11-payments", pre + "more applied to fee and interest than was charged")
-            # invariant 12: whole-rupee liability, charges and credits settle
+            # invariant 13: whole-rupee liability, charges and credits settle
             # to the final figure with one rounding to ten.
             balance = (t["net_tax_liability"] + fees["total_interest_and_fee"]
                        - sum(paid.get(k, 0) for k in ("tds", "tcs"))
@@ -426,7 +429,7 @@ def run_case(inp, bump_field, bump_delta):
                              for a in paid.get(k, [])))
             settled = (-1 if balance < 0 else 1) * int((round(abs(balance), 2) + 5) // 10 * 10)
             if fees["final_payable_or_refund"] != settled:
-                fail("12-settlement", pre + f"final {fees['final_payable_or_refund']} but liability, "
+                fail("13-settlement", pre + f"final {fees['final_payable_or_refund']} but liability, "
                      f"charges and credits settle to {settled}")
         if t["surcharge_marginal_relief"] > t["surcharge"]:
             fail("4-bounds", pre + f"surcharge_marginal_relief="

@@ -104,7 +104,7 @@ The 10%/15% tiers are tested on TOTAL income; the 25%/37% tiers are tested on to
 
 ## Rounding
 
-- **s.288A**: total income rounded to the nearest 10 before slab tax; the slab portion is the rounded total less special-rate income, floored at zero. Special-rate buckets are not independently rounded to tens. **s.288B**: tax payable/refund rounded to the nearest 10. [Statute](https://www.incometaxindia.gov.in/w/section-288a).
+- **s.288A**: total income rounded to the nearest 10 before slab tax; the slab portion is the rounded total less special-rate income, floored at zero. Special-rate buckets are not independently rounded to tens. **Tax lines**: slab tax, each special-rate line, surcharge after marginal relief and cess are each rounded to the rupee, as the return form carries them; their sum is `tax.net_tax_liability`, the whole-rupee figure that interest, the ₹10,000 and 90% tests and the instalment targets use. See [rounding-1.3.6.md](https://github.com/karanb192/itr-wala/blob/main/docs/rounding-1.3.6.md). **s.288B**: the amount payable or refundable is rounded to the nearest 10, once; `tax.total_tax_liability` is the whole-rupee liability shown to the nearest 10. [Statute](https://www.incometaxindia.gov.in/w/section-288a).
 
 Employer NPS uses `employer_type`: Central/State Government 14% in both regimes;
 other employers 10% old, 14% new. Missing salary basis or employer classification

@@ -425,6 +425,12 @@ def run_case(inp, bump_field, bump_delta):
                     fail("4-bounds", pre + f"{k}={fees[k]} is negative")
             if fees["234F"] not in (0, 1_000, 5_000):
                 fail("4-bounds", pre + f"234F={fees['234F']} not in {{0, 1000, 5000}}")
+            credits = sum(inp.get("taxes_paid", {}).get(k, 0) for k in ("tds", "tcs"))
+            trigger = 25_000 if inp.get("age_category", "regular") == "regular" else 50_000
+            if (inp.get("financial_year", "2025-26") == "2025-26" and credits >= trigger
+                    and inp.get("due_date") and inp.get("filing_date", "") > inp["due_date"]
+                    and not fees["234F"]):
+                fail("4-bounds", pre + f"late return with TDS and TCS of {credits} carries no late fee")
         else:
             mismatches = advance_plan_errors(inp, t["net_tax_liability"], c["advance_tax"])
             if mismatches:

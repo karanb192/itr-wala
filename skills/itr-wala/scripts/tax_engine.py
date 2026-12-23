@@ -853,8 +853,24 @@ def compute_interest_and_fee(comp, inp, today=None):
                                   f"{section(inp, 'advance_interest')}/{section(inp, 'deferment_interest')} waived.")
 
     # The filing obligation tests income before Chapter VI-A / VIII deductions.
-    if filing > due and comp["gross_total_income"] > comp["basic_exemption"]:
-        out["234F"] = FEE_234F_LOW if comp["total_income"] <= FEE_234F_INCOME_CUTOFF else FEE_234F_HIGH
+    # Below that, a return can still be mandatory (s.139(1), seventh proviso).
+    if filing > due:
+        trigger = rules.get("tds_filing_trigger", {}).get(comp["age_category"])
+        over_exemption = comp["gross_total_income"] > comp["basic_exemption"]
+        over_trigger = trigger is not None and tds >= trigger
+        if over_exemption or over_trigger or inp.get("filing_required"):
+            out["234F"] = FEE_234F_LOW if comp["total_income"] <= FEE_234F_INCOME_CUTOFF else FEE_234F_HIGH
+            if not over_exemption:
+                why = (f"TDS and TCS of Rs. {_fmt(tds)} reach Rs. {trigger:,}" if over_trigger
+                       else "filing_required is set")
+                out["assumptions"].append(
+                    f"Late fee ({section(inp, 'late_fee')}) charged although income is within the basic "
+                    f"exemption, because {why}, which makes the return mandatory.")
+        else:
+            out["assumptions"].append(
+                f"No late fee ({section(inp, 'late_fee')}): income is within the basic exemption"
+                + (f" and TDS plus TCS is below Rs. {trigger:,}" if trigger is not None else "")
+                + ". If another condition made the return mandatory, set filing_required to true.")
 
     presumptive = single_presumptive_instalment(inp)
     component = (_ay2026_27_mixed_interest(comp, inp, tds, advance_list, filing)

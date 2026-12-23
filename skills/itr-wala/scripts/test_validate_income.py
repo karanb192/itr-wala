@@ -341,6 +341,18 @@ class TestDates(unittest.TestCase):
         self.assertTrue(has(errs([{"savings_interest": 7_001}]), "minor_child_interest", "full total"))
         self.assertEqual(len(errs("x")), 1)
 
+    def test_filing_required_is_a_boolean_return_field(self):
+        base = {"financial_year": "2025-26", "filing_date": "2026-07-28"}
+        for value in (True, False):
+            self.assertEqual(vcheck(dict(base, filing_required=value))[0], [])
+        for value in ("yes", 1, None):
+            errors, _ = vcheck(dict(base, filing_required=value))
+            self.assertEqual([e for e in errors if "filing_required" in e],
+                             ["filing_required: must be true or false"])
+        errors, _ = vcheck({"financial_year": "2026-27", "purpose": "advance_tax",
+                            "as_of_date": "2026-12-10", "filing_required": True})
+        self.assertTrue(has(errors, "filing_required", "return field"), errors)
+
     def test_payment_after_filing_date_rejected(self):
         # A challan dated after the return was filed cannot be claimed in it.
         base = {"financial_year": "2025-26", "filing_date": "2026-07-28"}

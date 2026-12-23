@@ -213,6 +213,58 @@ class TestMinorChildExemption(unittest.TestCase):
                          "income": {"other_sources": other, "minor_child_interest": bad}})
 
 
+class TestLateFeeWithinBasicExemption(unittest.TestCase):
+    """s.234F reaches everyone required to file under s.139. Rule 12AB(iii)
+    requires a return at 25,000 of TDS plus TCS, 50,000 for residents aged 60+."""
+
+    def fees(self, regime="new", **more):
+        # 3L is under the 4L new-regime exemption, so tax is nil.
+        inp = {"regime": regime, "income": {"other_sources": {"fd_interest": 300_000}},
+               "due_date": "2026-07-31", "filing_date": "2026-12-28", **more}
+        return compute(inp)[regime]["interest_and_fees"]
+
+    def test_tds_and_tcs_make_the_return_mandatory(self):
+        # Total income is under 5L, so the fee is 1,000: refund 30,000 - 1,000.
+        i = self.fees(taxes_paid={"tds": 30_000})
+        self.assertEqual((i["234F"], i["final_payable_or_refund"]), (1_000, -29_000))
+        self.assertTrue(any("makes the return mandatory" in a for a in i["assumptions"]))
+        for tds, tcs, fee in ((24_999, 0, 0), (25_000, 0, 1_000), (20_000, 4_999, 0), (20_000, 5_000, 1_000)):
+            with self.subTest(tds=tds, tcs=tcs):
+                self.assertEqual(self.fees(taxes_paid={"tds": tds, "tcs": tcs})["234F"], fee)
+
+    def test_residents_over_sixty_have_the_higher_trigger(self):
+        for age in ("senior", "super_senior"):
+            for tds, fee in ((49_999, 0), (50_000, 1_000)):
+                with self.subTest(age=age, tds=tds):
+                    self.assertEqual(self.fees(age_category=age, taxes_paid={"tds": tds})["234F"], fee)
+
+    def test_other_conditions_are_declared(self):
+        for given, fee in ((None, 0), (False, 0), (True, 1_000)):
+            more = {} if given is None else {"filing_required": given}
+            with self.subTest(given=given):
+                i = self.fees(**more)
+                self.assertEqual(i["234F"], fee)
+                self.assertEqual(any("set filing_required" in a for a in i["assumptions"]), not fee)
+        with self.assertRaisesRegex(ValueError, "filing_required"):
+            self.fees(filing_required="no")
+
+    def test_on_time_return_has_no_fee(self):
+        i = self.fees(taxes_paid={"tds": 30_000}, filing_required=True, filing_date="2026-07-31")
+        self.assertEqual((i["234F"], i["final_payable_or_refund"]), (0, -30_000))
+
+    def test_highest_exemption_stays_in_the_1000_band(self):
+        # The old regime at 80+ has the highest exemption, 5L: still the 1,000 band.
+        i = self.fees("old", age_category="super_senior", taxes_paid={"tds": 50_000},
+                      income={"other_sources": {"other": 500_000}})
+        self.assertEqual(i["234F"], 1_000)
+
+    def test_tax_year_2026_27_leaves_the_tds_trigger_to_the_user(self):
+        inp = {"financial_year": "2026-27", "regime": "new", "filing_date": "2027-09-15",
+               "income": {"other_sources": {"fd_interest": 300_000}}, "taxes_paid": {"tds": 30_000}}
+        self.assertEqual(compute(inp)["new"]["interest_and_fees"]["234F"], 0)
+        self.assertEqual(compute(dict(inp, filing_required=True))["new"]["interest_and_fees"]["234F"], 1_000)
+
+
 class TestMixedPresumptiveVerification(unittest.TestCase):
     def test_warning_covers_both_years_purposes_and_sections(self):
         from tax_engine import render_table

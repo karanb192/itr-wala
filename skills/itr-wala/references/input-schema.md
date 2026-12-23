@@ -21,6 +21,7 @@ When to read this: before writing or editing the `income.json` that you feed to 
   "name": "Asha Verma",
   "due_date": "2026-07-31",            // no business/profession; supported non-audit business: 2026-08-31
   "filing_date": "2026-07-28",         // defaults to today if omitted
+  "filing_required": false,            // true only if income is within the basic exemption but a return is still mandatory
   "income": {
     "salary": {
       "gross": 2400000,                // Form 16 Part B: 17(1)+17(2)+17(3), BEFORE any deduction

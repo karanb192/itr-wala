@@ -17,6 +17,9 @@ YEARS = {
         # towards each instalment. 15 June 2025 and 15 March 2026 were Sundays.
         "instalment_cutoffs": (date(2025, 6, 16), date(2025, 9, 20),
                                date(2025, 12, 15), date(2026, 3, 16)),
+        # Rule 12AB(iii): TDS plus TCS at which a return is mandatory whatever
+        # the income. The higher figure is for residents aged 60 or more.
+        "tds_filing_trigger": {"regular": 25_000, "senior": 50_000, "super_senior": 50_000},
         # The department's AY 2026-27 return utilities leave special-rate
         # income out of the new-regime rebate limit; the section says "total
         # income". This year leads with the utilities' test and reports the
@@ -174,13 +177,15 @@ def context_errors(inp, today=None):
                     errors.append("as_of_date must be within the selected financial_year")
             except ValueError:
                 errors.append("as_of_date must be a real YYYY-MM-DD date")
-        for field in ("due_date", "filing_date"):
+        for field in ("due_date", "filing_date", "filing_required"):
             if field in inp:
                 errors.append(field + " is a return field; omit it for advance-tax planning")
     else:
         for field in ("as_of_date", "expected_tax_credits"):
             if field in inp:
                 errors.append(field + " is only allowed with purpose 'advance_tax'")
+        if not isinstance(inp.get("filing_required", False), bool):
+            errors.append("filing_required: must be true or false")
         for field in ("due_date", "filing_date"):
             raw = inp.get(field)
             prefix = field + ": "

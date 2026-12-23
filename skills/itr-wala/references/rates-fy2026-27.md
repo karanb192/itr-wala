@@ -96,7 +96,8 @@ and a payment dated after `filing_date` is refused, as in FY 2025-26; the TY 202
 utility's month-by-month treatment is unverified. Historical deferment interest still
 needs timing exceptions checked separately. The income-based filing obligation tests income before
 Chapter VIII deductions; deductions below the basic exemption do not cancel a
-late fee. Other mandatory-filing conditions require separate verification.
+late fee. Other mandatory-filing conditions, TDS and TCS totals included, require
+separate verification for this year: when one applies, set `filing_required` to true.
 Revised-return fees under s.428(b) are not modelled.
 Source: [s.263 and ss.423-428](https://www.incometaxindia.gov.in/documents/d/guest/income_tax_act_2025_as_amended_by_fa_act_2026-pdf).
 

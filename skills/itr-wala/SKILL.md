@@ -217,10 +217,6 @@ Present to the user:
   the user's decision rests on).
 - The recommendation and the rupee savings, with the engine's own warnings
   (e.g. "old regime needs proofs for every deduction claimed").
-- If a minor child's income is clubbed, do not present the engine's
-  recommendation yet: its old-regime figure is too high. Do the second
-  old-regime run described under clubbing in
-  `references/deductions-checklist.md` first.
 - Explanations of *why* (use the selected year's rate card to narrate -
   never to recompute).
 

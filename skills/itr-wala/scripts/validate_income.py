@@ -54,6 +54,7 @@ SCHEMA = {
             "employer_type": "str",      # "government" | "other"; old-regime NPS cap
             "form16_17_1": "num", "form16_17_2": "num", "form16_17_3": "num",
         },
+        "minor_child_interest": "children",  # checked in tax_years.context_errors
         "house_property": "list",        # [{type, rent_received, municipal_taxes, interest_paid}]
         "capital_gains": {
             "stcg_111a": "num", "ltcg_112a": "num", "ltcg_other": "num",

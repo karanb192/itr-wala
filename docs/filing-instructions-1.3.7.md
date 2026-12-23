@@ -1,15 +1,15 @@
 # Filing instructions corrected in 1.3.7
 
-Version 1.3.7 changes the instructions the skill follows, not the calculation. The same
-input gives the same tax as version 1.3.6. A return can still need a second look,
-because some instructions in version 1.3.6 and earlier could put a wrong figure or a
+Version 1.3.7 changes the instructions the skill follows and adds one optional input, for a
+minor child's interest. An existing input gives the same tax as version 1.3.6. A return can
+still need a second look, because some instructions in version 1.3.6 and earlier could put a wrong figure or a
 wrong form into a FY 2025-26 return, or leave a payment out of it.
 
 ## Who should recheck
 
 | Recheck if | Earlier instruction | Now |
 |---|---|---|
-| A minor child's interest was added to a parent's income and the return uses the new regime | Take off ₹1,500 per child before entering it | Enter the full amount. The new regime does not allow this exemption: [s.115BAC(2)(i)](https://wm.incometaxindia.gov.in/w/section-115bac-7) |
+| A minor child's interest was added to a parent's income and the return uses the new regime | Take off ₹1,500 per child before entering it | Enter the full amount and list the child's share. The engine applies the exemption in the old regime only, because the new regime does not allow it: [s.115BAC(2)(i)](https://wm.incometaxindia.gov.in/w/section-115bac-7) |
 | Old regime with education-loan interest (80E) | No time limit or lender condition was mentioned | Allowed for the year interest is first paid and the next seven, on a loan from a bank, a notified financial institution or an approved charity: [s.80E](https://wm.incometaxindia.gov.in/w/section-80e-59) |
 | Old regime with electric-vehicle loan interest (80EEB) | No sanction date or lender condition was mentioned | Only loans from a bank or eligible NBFC, sanctioned from 1 April 2019 to 31 March 2023: [s.80EEB](https://wm.incometaxindia.gov.in/w/section-80eeb) |
 | Old regime with rent claimed under 80GG | A declaration was called enough | Form 10BA must be filed before the return: [ITR-4 FAQ, Q31](https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/file-itr-4-sugam-online) |
@@ -29,8 +29,11 @@ Earlier versions sent these users to ITR-2 or ITR-3, which remain valid forms fo
 2. Keep the original `financial_year`, `filing_date`, `due_date`, challan dates and the
    regime you filed in. If the filing date is missing the engine uses today, which can add
    a late fee and interest you never owed.
-3. Correct only the entry the table describes, run the engine again, and compare the
-   result with the filed return and any intimation.
+3. For the rows about income, loans, rent or a missed payment, correct only that entry, run
+   the engine again, and compare the result with the filed return and any intimation.
+4. The engine cannot check the rest. Compare those with the filed return itself: the form
+   number, the ITR-4 exclusions, the cash and bank balances entered, and the Form 10BA
+   acknowledgement and its date.
 
 ## If the filed return was wrong
 
@@ -44,8 +47,9 @@ both on the portal.
 If you have not filed yet, this is not a revision. A belated return for FY 2025-26 closes
 on 31 December 2026.
 
-## Still not covered
+## A minor child's interest
 
-The engine has no input for the ₹1,500 minor-child exemption, which the old regime
-allows. The skill now runs the old regime a second time with the exemption taken off
-before it recommends a regime.
+Enter the full interest in `other_sources`, and list each child's share in
+`income.minor_child_interest`. The engine exempts up to ₹1,500 per child in the old regime.
+This can decide the regime when the two are close. The exemption on a child's other income,
+such as dividends, is still not modelled.

@@ -35,6 +35,7 @@ When to read this: before writing or editing the `income.json` that you feed to 
     "house_property": [
       { "type": "self_occupied", "interest_paid": 185000 }  // lender's interest certificate, full amount
     ],
+    "minor_child_interest": [],        // one {savings_interest, fd_interest} per minor child, already inside other_sources
     "capital_gains": {
       "stcg_111a": 45000,              // broker tax P&L: STT-paid equity/equity-MF held ≤12m
       "ltcg_112a": 180000              // FULL gain - engine subtracts the 1,25,000 exemption itself
@@ -94,6 +95,7 @@ This example triggers one expected validator warning (TDS claimed 3,55,000 diffe
 | `capital_gains.vda` | crypto/VDA gains, s.115BBH | exchange statement | sale minus cost of acquisition only; NEVER net losses against gains (no set-off); 30% flat, forces ITR-2/3 |
 | `other_sources.savings_interest` / `fd_interest` | bank interest | AIS + bank statements | the split matters: 80TTA (regular) counts savings only; 80TTB (seniors) counts both |
 | `other_sources.dividends` | dividend income | AIS / broker | must sit here, not in `other` - engine's 15% surcharge cap keys on this field |
+| `minor_child_interest[]` | each minor child's clubbed interest, `{savings_interest, fd_interest}` | child's bank certificates | amounts must already be inside `other_sources`; engine exempts up to 1,500 per child in the old regime only |
 | `other_sources.family_pension` | family pension at slab | bank credits | engine applies the s.57(iia) deduction automatically (1/3 capped at 25,000 new / 15,000 old) |
 | `other_sources.winnings` | lottery/game-show/online-game winnings u/s 115BB/115BBJ | AIS ("Winnings from online games"), 194B/194BA TDS entries | flat 30%, no basic exemption, no deductions, no 87A - never put winnings in `other` (slab) |
 | `other_sources.other` | residual slab-rate income | varies | NOT for buyback (see capital-gains.md) and NOT for winnings (use `winnings`) |

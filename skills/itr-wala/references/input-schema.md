@@ -16,7 +16,7 @@ When to read this: before writing or editing the `income.json` that you feed to 
   "financial_year": "2025-26",        // income earned April 2025 to March 2026
   "purpose": "return",                // "return" | "advance_tax"
   "regime": "both",                    // "new" | "old" | "both" - leave "both" to compare regimes
-  "age_category": "regular",           // "regular" | "senior" (60-79) | "super_senior" (80+)
+  "age_category": "regular",           // "regular" | "senior" (60-79) | "super_senior" (80+), age reached during the year
   "residential_status": "resident",    // engine is resident-only; NRI/RNOR → stop, out of scope
   "name": "Asha Verma",
   "due_date": "2026-07-31",            // no business/profession; supported non-audit business: 2026-08-31
@@ -78,7 +78,7 @@ This example triggers one expected validator warning (TDS claimed 3,55,000 diffe
 | `expected_tax_credits.tds/tcs` | full-year expected credits | payroll forecast / user-approved estimate | Advance tax only. Separate from actual credits and source totals; each cannot be below the corresponding recorded credit. Missing estimate warns and uses recorded credits only |
 | `regime` | "new"/"old"/"both" (default "both") | user choice | keep "both" until the comparison is shown |
 | `business_regime` | "old" or "new", legally in force for this year | confirmed election/withdrawal history | Only with positive presumptive income. This is not a preference. Missing history keeps legacy files readable but makes comparisons provisional. A valid old-regime business election can survive a late return |
-| `age_category` | slab/80TTB/advance-tax age band | DOB | wrong band changes old slabs, 80TTB, 234B/C waiver |
+| `age_category` | slab/80TTB/advance-tax age band | DOB | the age reached at any time during the income year. Wrong band changes old slabs, 80TTB, 234B/C waiver and the late fee |
 | `residential_status` | informational gate | user | anything non-resident → stop; engine can't file it |
 | `due_date` | original statutory due date, ISO | taxpayer status and verified notification | Return only. Defaults to July 31 of the following year without business, August 31 with presumptive income. Confirm extensions; never copy dates between FYs |
 | `salary.gross` | 17(1)+17(2)+17(3) total | Form 16 Part B | gross, not "taxable salary"; standard deduction (75,000 new / 50,000 old) is engine-applied. Never omit it when Form 16 figures are entered: a return with `form16_17_*`, `form16_gross_salary` or `form16_total_tds` and no `gross` (or a zero one) is refused, because the salary would be taxed as zero |
@@ -126,7 +126,7 @@ for the full counterpart table and form/transaction limits.
 
 ## Why source_totals exists
 
-`source_totals` holds the headline totals exactly as printed on each document - Form 16 gross salary and total TDS, 26AS total TDS, AIS total TDS / savings interest / dividends. The engine never taxes these; the validator uses them to cross-check your extraction: Form 16 component sum vs `salary.gross`, TDS claimed vs 26AS (hard error if you claim more), AIS interest/dividends vs what `income` reports (hard error if you report less - omitting AIS-visible income invites a notice). Always fill it; leaving it empty downgrades the whole run to "unchecked extraction" and the validator says so.
+`source_totals` holds the headline totals exactly as printed on each document - Form 16 gross salary and total TDS, 26AS total TDS, AIS total TDS / savings interest / dividends. The engine never taxes these. On a late return it reads the TDS total (26AS, else AIS) to decide whether the return was mandatory, because that rests on tax deducted and not on the credit claimed. The validator uses them to cross-check your extraction: Form 16 component sum vs `salary.gross`, TDS claimed vs 26AS (hard error if you claim more), AIS interest/dividends vs what `income` reports (hard error if you report less - omitting AIS-visible income invites a notice). Always fill it; leaving it empty downgrades the whole run to "unchecked extraction" and the validator says so.
 
 ## Advance-tax example
 

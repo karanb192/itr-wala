@@ -227,7 +227,7 @@ class TestLateFeeWithinBasicExemption(unittest.TestCase):
         # Total income is under 5L, so the fee is 1,000: refund 30,000 - 1,000.
         i = self.fees(taxes_paid={"tds": 30_000})
         self.assertEqual((i["234F"], i["final_payable_or_refund"]), (1_000, -29_000))
-        self.assertTrue(any("makes the return mandatory" in a for a in i["assumptions"]))
+        self.assertIn("makes the return mandatory", i["late_fee_note"])
         for tds, tcs, fee in ((24_999, 0, 0), (25_000, 0, 1_000), (20_000, 4_999, 0), (20_000, 5_000, 1_000)):
             with self.subTest(tds=tds, tcs=tcs):
                 self.assertEqual(self.fees(taxes_paid={"tds": tds, "tcs": tcs})["234F"], fee)
@@ -244,13 +244,50 @@ class TestLateFeeWithinBasicExemption(unittest.TestCase):
             with self.subTest(given=given):
                 i = self.fees(**more)
                 self.assertEqual(i["234F"], fee)
-                self.assertEqual(any("set filing_required" in a for a in i["assumptions"]), not fee)
+                self.assertEqual("set filing_required" in i["late_fee_note"], not fee)
         with self.assertRaisesRegex(ValueError, "filing_required"):
             self.fees(filing_required="no")
 
     def test_on_time_return_has_no_fee(self):
         i = self.fees(taxes_paid={"tds": 30_000}, filing_required=True, filing_date="2026-07-31")
         self.assertEqual((i["234F"], i["final_payable_or_refund"]), (0, -30_000))
+        self.assertNotIn("late_fee_note", i)
+
+    def test_tax_deducted_decides_not_the_credit_claimed(self):
+        # Rule 12AB(iii) counts tax deducted in the year: 26AS leads, then AIS.
+        for totals, claimed, fee in (({"form26as_total_tds": 25_000}, 24_999, 1_000),
+                                     ({"form26as_total_tds": 24_999}, 25_000, 0),
+                                     ({"form26as_total_tds": 24_999, "ais_total_tds": 25_000}, 0, 0),
+                                     ({"ais_total_tds": 25_000}, 0, 1_000),
+                                     # Form 16 covers one employer, so it can only raise the claim.
+                                     ({"form16_total_tds": 25_000}, 0, 1_000),
+                                     ({"form16_total_tds": 5_000}, 25_000, 1_000)):
+            with self.subTest(totals=totals, claimed=claimed):
+                i = self.fees(source_totals=totals, taxes_paid={"tds": claimed}, income={"salary": {"gross": 300_000}})
+                self.assertEqual(i["234F"], fee)
+
+    def test_an_assumed_age_that_decides_the_fee_needs_checking(self):
+        def check(tds, income, **more):
+            r = compute({"income": {"other_sources": {"other": income}}, "taxes_paid": {"tds": tds},
+                         "due_date": "2026-07-31", "filing_date": "2026-12-28", **more})
+            return [any("Age omitted" in c for c in r[k].get("input_verification_required", []))
+                    for k in ("new", "old")] + [r["comparison"]["conditional"]]
+        # 2.4L is under every exemption, so only the 25,000 / 50,000 triggers differ by age.
+        for tds, expected in ((24_999, False), (25_000, True), (49_999, True), (50_000, False)):
+            with self.subTest(tds=tds):
+                self.assertEqual(check(tds, 240_000), [expected] * 3)
+        # 2.8L is over the old-regime exemption below 60 only.
+        self.assertEqual(check(0, 280_000), [False, True, True])
+        self.assertEqual(check(30_000, 240_000, age_category="regular"), [False] * 3)
+        self.assertEqual(check(30_000, 240_000, filing_required=True), [False] * 3)
+        self.assertEqual(check(30_000, 240_000, filing_date="2026-07-31"), [False] * 3)
+
+    def test_text_report_explains_the_late_fee(self):
+        from tax_engine import render_table
+        inp = {"regime": "new", "income": {"other_sources": {"fd_interest": 300_000}},
+               "due_date": "2026-07-31", "filing_date": "2026-12-28"}
+        self.assertIn("set filing_required to true", render_table(compute(inp)))
+        self.assertIn("makes the return mandatory", render_table(compute(dict(inp, taxes_paid={"tds": 30_000}))))
 
     def test_highest_exemption_stays_in_the_1000_band(self):
         # The old regime at 80+ has the highest exemption, 5L: still the 1,000 band.

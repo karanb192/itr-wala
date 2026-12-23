@@ -787,6 +787,41 @@ def _report_other_rebate_reading(comp, inp, rules, purpose, today):
         f"{'more' if difference > 0 else 'less'}). {rules['rebate_limit_caution']}")
 
 
+def _late_filing_fee(comp, inp, rules):
+    """Fee, the reason for it, and a check when an assumed age decides it."""
+    taxes, totals = inp.get("taxes_paid") or {}, inp.get("source_totals") or {}
+    # Tax deducted in the year decides whether a return is mandatory. The credit
+    # claimed can differ from it, so the department's own total leads.
+    recorded = [totals[k] for k in ("form26as_total_tds", "ais_total_tds") if totals.get(k) is not None]
+    deducted = (_pos(recorded[0]) if recorded
+                else max(_pos(taxes.get("tds")), _pos(totals.get("form16_total_tds")))) + _pos(taxes.get("tcs"))
+    triggers = rules.get("tds_filing_trigger", {})
+
+    def reason(age):
+        # The income test comes before Chapter VI-A / VIII deductions. Below it a
+        # return can still be mandatory (s.139(1), fourth to seventh provisos).
+        exemption = comp["basic_exemption"] if comp["regime"] == "new" else OLD_REGIME["slabs_by_age"][age][0][0]
+        if comp["gross_total_income"] > exemption:
+            return "income is above the basic exemption"
+        if age in triggers and deducted >= triggers[age]:
+            return (f"TDS and TCS of Rs. {_fmt(deducted)} reach Rs. {_fmt(triggers[age])}, "
+                    "which makes the return mandatory")
+        return "filing_required is set" if inp.get("filing_required") else None
+
+    age, name = comp["age_category"], section(inp, "late_fee")
+    doubt = None
+    if "age_category" not in inp and len({reason(a) is None for a in OLD_REGIME["slabs_by_age"]}) > 1:
+        doubt = (f"Age omitted: the late fee ({name}) assumes under 60 throughout the year and would "
+                 "differ at 60 or 80. Enter age_category.")
+    why = reason(age)
+    if why:
+        fee = FEE_234F_LOW if comp["total_income"] <= FEE_234F_INCOME_CUTOFF else FEE_234F_HIGH
+        return fee, f"Late fee ({name}) charged because {why}.", doubt
+    return 0, (f"No late fee ({name}): income is within the basic exemption"
+               + (f" and TDS plus TCS is below Rs. {_fmt(triggers[age])}" if age in triggers else "")
+               + ". If another condition made the return mandatory, set filing_required to true."), doubt
+
+
 def compute_interest_and_fee(comp, inp, today=None):
     """234A/B/C + 234F. Simplified but deterministic; documented assumptions."""
     taxes = inp.get("taxes_paid") or {}
@@ -852,25 +887,10 @@ def compute_interest_and_fee(comp, inp, today=None):
                                   f"no advance-tax liability ({section(inp, 'senior_exemption')}); "
                                   f"{section(inp, 'advance_interest')}/{section(inp, 'deferment_interest')} waived.")
 
-    # The filing obligation tests income before Chapter VI-A / VIII deductions.
-    # Below that, a return can still be mandatory (s.139(1), seventh proviso).
     if filing > due:
-        trigger = rules.get("tds_filing_trigger", {}).get(comp["age_category"])
-        over_exemption = comp["gross_total_income"] > comp["basic_exemption"]
-        over_trigger = trigger is not None and tds >= trigger
-        if over_exemption or over_trigger or inp.get("filing_required"):
-            out["234F"] = FEE_234F_LOW if comp["total_income"] <= FEE_234F_INCOME_CUTOFF else FEE_234F_HIGH
-            if not over_exemption:
-                why = (f"TDS and TCS of Rs. {_fmt(tds)} reach Rs. {trigger:,}" if over_trigger
-                       else "filing_required is set")
-                out["assumptions"].append(
-                    f"Late fee ({section(inp, 'late_fee')}) charged although income is within the basic "
-                    f"exemption, because {why}, which makes the return mandatory.")
-        else:
-            out["assumptions"].append(
-                f"No late fee ({section(inp, 'late_fee')}): income is within the basic exemption"
-                + (f" and TDS plus TCS is below Rs. {trigger:,}" if trigger is not None else "")
-                + ". If another condition made the return mandatory, set filing_required to true.")
+        out["234F"], out["late_fee_note"], doubt = _late_filing_fee(comp, inp, rules)
+        if doubt:
+            comp["input_verification_required"] = comp.get("input_verification_required", []) + [doubt]
 
     presumptive = single_presumptive_instalment(inp)
     component = (_ay2026_27_mixed_interest(comp, inp, tds, advance_list, filing)
@@ -1306,6 +1326,8 @@ def render_table(result):
                                 "234C": "Instalment interest", "234F": "Late-filing fee"}
                 amount(f"{descriptions[k]} s.{labels[k]}", i[k])
         amount("NET PAYABLE (-ve=refund)", i['final_payable_or_refund'])
+        if i.get("late_fee_note"):
+            add("  " + i["late_fee_note"])
     if "comparison" in result:
         cmp_ = result["comparison"]
         add("\n" + "=" * 64)

@@ -11,19 +11,23 @@ any of these applied during the year:
 
 | Condition | What 1.3.8 does |
 |---|---|
-| TDS plus TCS of ₹25,000 or more, or ₹50,000 for residents aged 60 or more | Adds the fee itself |
+| TDS plus TCS of ₹25,000 or more, or ₹50,000 for residents who were 60 or more at any time in the year | Adds the fee itself |
 | Business turnover above ₹60 lakh | Adds the fee when `filing_required` is true |
 | Professional receipts above ₹10 lakh | Same |
 | Savings-account deposits of ₹50 lakh or more | Same |
 | Current-account deposits above ₹1 crore | Same |
-| Foreign travel spending above ₹2 lakh | Same |
+| Spending above ₹2 lakh on foreign travel, for yourself or anyone else. Neighbouring countries and notified pilgrimages do not count | Same |
 | Electricity bills above ₹1 lakh | Same |
-| An asset or signing authority outside India, foreign RSUs included, held by an ordinarily resident person | Same |
+| An asset outside India, foreign RSUs included, that an ordinarily resident person owns, benefits from or has signing authority over. A beneficiary whose income from it is taxed in the owner's hands is excluded | Same |
 | Income above the basic exemption before capital-gains relief under sections 54 to 54GB | Same |
 
 The basic exemption is ₹4,00,000 in the new regime, and ₹2,50,000, ₹3,00,000 or ₹5,00,000 by
 age in the old one. The fee in these cases is ₹1,000, because total income is within
 ₹5,00,000. The skill asks about every condition after the first when a late return falls here.
+
+TDS means tax deducted during the year. The engine takes the 26AS or AIS total when it is in
+`source_totals`, and the credit claimed otherwise. If `age_category` is missing and would
+decide the fee, the result is marked provisional.
 
 ## Example
 
@@ -54,6 +58,12 @@ apply it. `filing_required` works for both years.
 
 ## Check an existing result
 
-Keep the original filing date, due date and challan dates, and run the engine again. New
-computation JSON identifies engine `1.3.8` or later. A return prepared on the portal with
-that question answered correctly already carries the fee.
+1. Go through the conditions in the table. Set `filing_required` to true if any after the
+   first applied.
+2. Check that `age_category` is entered.
+3. Keep the original filing date, due date and challan dates, and run the engine again. New
+   computation JSON identifies engine `1.3.8` or later.
+
+An unchanged file picks up only the TDS and TCS condition. If you filed on the portal and
+answered the seventh-proviso question correctly, the fee is already in the return, except
+under the last two conditions.

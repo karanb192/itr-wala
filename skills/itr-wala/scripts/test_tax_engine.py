@@ -238,12 +238,22 @@ class TestLateFeeWithinBasicExemption(unittest.TestCase):
                 with self.subTest(age=age, tds=tds):
                     self.assertEqual(self.fees(age_category=age, taxes_paid={"tds": tds})["234F"], fee)
 
-    def test_other_conditions_are_declared(self):
-        for given, fee in ((None, 0), (False, 0), (True, 1_000)):
+    def test_declared_conditions_and_tds_trigger_only_one_fee(self):
+        # The filer checks aggregate savings deposits (Rule 12AB(iv)) outside
+        # the engine. A second reason to file cannot reduce the refund again.
+        for given, tds, fee, net in (
+            (None, 0, 0, 0),
+            (False, 0, 0, 0),
+            (True, 0, 1_000, 1_000),
+            (False, 20_000, 0, -20_000),
+            (True, 20_000, 1_000, -19_000),
+            (False, 25_000, 1_000, -24_000),
+            (True, 25_000, 1_000, -24_000),
+        ):
             more = {} if given is None else {"filing_required": given}
-            with self.subTest(given=given):
-                i = self.fees(**more)
-                self.assertEqual(i["234F"], fee)
+            with self.subTest(given=given, tds=tds):
+                i = self.fees(age_category="regular", taxes_paid={"tds": tds}, **more)
+                self.assertEqual((i["234F"], i["final_payable_or_refund"]), (fee, net))
                 self.assertEqual("set filing_required" in i["late_fee_note"], not fee)
         with self.assertRaisesRegex(ValueError, "filing_required"):
             self.fees(filing_required="no")

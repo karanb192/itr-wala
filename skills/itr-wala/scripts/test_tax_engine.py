@@ -1548,8 +1548,11 @@ class TestLegacyPresumptiveDetection(unittest.TestCase):
         from tax_years import (CAPITAL_GAIN_FIELDS, OTHER_SOURCE_FIELDS,
                                single_presumptive_instalment)
         from validate_income import SCHEMA
-        self.assertEqual(set(CAPITAL_GAIN_FIELDS), set(SCHEMA["income"]["capital_gains"]))
-        self.assertEqual(set(OTHER_SOURCE_FIELDS), set(SCHEMA["income"]["other_sources"]))
+        # Amount fields only: a nested record added to the schema is not one.
+        def amounts(head):
+            return {k for k, kind in SCHEMA["income"][head].items() if kind == "num"}
+        self.assertEqual(set(CAPITAL_GAIN_FIELDS), amounts("capital_gains"))
+        self.assertEqual(set(OTHER_SOURCE_FIELDS), amounts("other_sources"))
         base = {"income": {"business_presumptive_income": 2_000_000}}
         self.assertTrue(single_presumptive_instalment(base))
         for head, fields in (("capital_gains", CAPITAL_GAIN_FIELDS),

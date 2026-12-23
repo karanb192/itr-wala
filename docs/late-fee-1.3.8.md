@@ -25,9 +25,10 @@ The basic exemption is ₹4,00,000 in the new regime, and ₹2,50,000, ₹3,00,0
 age in the old one. The fee in these cases is ₹1,000, because total income is within
 ₹5,00,000. The skill asks about every condition after the first when a late return falls here.
 
-TDS means tax deducted during the year. The engine takes the 26AS or AIS total when it is in
-`source_totals`, and the credit claimed otherwise. If `age_category` is missing and would
-decide the fee, the result is marked provisional.
+TDS means tax deducted during the year. The engine takes the 26AS total from `source_totals`,
+else the AIS total, else the higher of the credit claimed and the Form 16 total. The result is
+marked provisional when 26AS and AIS disagree, or `age_category` is missing, and the fee
+depends on it.
 
 ## Example
 

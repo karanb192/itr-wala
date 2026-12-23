@@ -278,9 +278,43 @@ class TestLateFeeWithinBasicExemption(unittest.TestCase):
                 self.assertEqual(check(tds, 240_000), [expected] * 3)
         # 2.8L is over the old-regime exemption below 60 only.
         self.assertEqual(check(0, 280_000), [False, True, True])
+        # 4L is within the old-regime exemption at 80 only.
+        self.assertEqual(check(0, 400_000), [False, True, True])
         self.assertEqual(check(30_000, 240_000, age_category="regular"), [False] * 3)
         self.assertEqual(check(30_000, 240_000, filing_required=True), [False] * 3)
         self.assertEqual(check(30_000, 240_000, filing_date="2026-07-31"), [False] * 3)
+
+    def test_an_assumed_age_that_changes_the_fee_band_needs_checking(self):
+        # Old regime: 5.3L less 80TTB of 40,000 is 4.9L at 60, so 1,000 and not 5,000.
+        inp = {"regime": "old", "due_date": "2026-08-31", "filing_date": "2026-12-28", "business_regime": "old",
+               "income": {"business_presumptive_income": 490_000, "other_sources": {"fd_interest": 40_000}}}
+        r = compute(inp)["old"]
+        self.assertEqual(r["interest_and_fees"]["234F"], 5_000)
+        self.assertEqual(len(r["input_verification_required"]), 1)
+        self.assertIn("Age omitted", r["input_verification_required"][0])
+        r = compute(dict(inp, age_category="senior"))["old"]
+        self.assertEqual(r["interest_and_fees"]["234F"], 1_000)
+        self.assertNotIn("input_verification_required", r)
+
+    def test_conflicting_tds_totals_that_decide_the_fee_need_checking(self):
+        def checks(form26as, ais, **more):
+            r = compute({"age_category": "regular", "income": {"other_sources": {"other": 240_000}},
+                         "source_totals": {"form26as_total_tds": form26as, "ais_total_tds": ais},
+                         "due_date": "2026-07-31", "filing_date": "2026-12-28", **more})
+            found = r["new"].get("input_verification_required", [])
+            self.assertEqual(r["comparison"]["conditional"], bool(found))
+            return ["TDS totals" in c for c in found], ["Age omitted" in c for c in found]
+        for totals, conflict in (((24_999, 25_000), True), ((25_000, 24_999), True),
+                                 ((25_000, 60_000), False), ((0, 24_999), False)):
+            with self.subTest(totals=totals):
+                self.assertEqual(checks(*totals)[0], [True] * conflict)
+        self.assertEqual(checks(24_999, 25_000, filing_required=True), ([], []))
+        self.assertEqual(checks(24_999, 25_000, filing_date="2026-07-31"), ([], []))
+        self.assertEqual(checks(20_000, 20_000, taxes_paid={"tcs": 5_000}), ([], []))
+        # Under 60 the fee is due on either total; at 60 only one of them reaches 50,000.
+        del_age = {"income": {"other_sources": {"other": 240_000}}, "due_date": "2026-07-31",
+                   "filing_date": "2026-12-28", "source_totals": {"form26as_total_tds": 50_000, "ais_total_tds": 49_999}}
+        self.assertEqual(len(compute(del_age)["new"]["input_verification_required"]), 2)
 
     def test_text_report_explains_the_late_fee(self):
         from tax_engine import render_table

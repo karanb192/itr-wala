@@ -47,10 +47,11 @@ Interest income of ₹3,00,000, TDS of ₹30,000, due 31 July 2026, filed 28 Dec
 - The fee: [section 234F](https://wm.incometaxindia.gov.in/w/section-234f).
 - The department's AY 2026-27 offline utility (v1.2.5) charges the fee the same way. Its
   ITR-2 fee formula and this engine agreed on all 6,000 generated returns compared. There the
-  filer answers "Yes" to filing under the seventh proviso; answer it truthfully.
-- The last two conditions come from the fourth and sixth provisos. The utility's fee formula
-  does not test them, so the portal can show no fee where the engine, following the section,
-  shows ₹1,000.
+  filer answers "Yes" when only the seventh proviso requires the return.
+- The last two conditions come from the fourth and sixth provisos, which require the return on
+  their own. When one applies the answer is "No", even if TDS crossed its limit too. The
+  utility's fee formula does not test them, so the portal can show no fee where the engine,
+  following the section, shows ₹1,000.
 
 ## Tax Year 2026-27
 

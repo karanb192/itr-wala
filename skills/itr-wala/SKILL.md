@@ -256,7 +256,8 @@ verified official TY 2026-27 forms and instructions. Then set
 today (or the user's planned date). If the return is late and income is
 within the basic exemption, ask about the other mandatory-filing conditions
 in the year's rate card (late fee) and set `filing_required` when one applies.
-Record which one in `work/extraction-notes.md`: the portal asks for it.
+Record every one that applies in `work/extraction-notes.md`: they decide the
+portal's seventh-proviso answer.
 Then **validate again and re-run step 6** before presenting figures or going on:
 late-filing interest and fees may change the numbers. If the user is past due,
 the engine's 234A/234F figures make the cost of waiting concrete.
@@ -280,8 +281,9 @@ Generate `output/filing-pack.md`:
 - a **portal field map**: every schedule of the chosen form → the exact
   value to enter, in portal order;
 - TDS/prepaid credits table;
-- for a return within the basic exemption, the condition that makes it mandatory
-  and the answer to the seventh-proviso question (see `references/portal-walkthrough.md`);
+- for a return within the basic exemption, every condition that makes it mandatory
+  and the seventh-proviso answer, worked out in the order given in
+  `references/portal-walkthrough.md`;
 - final payable/refund figure the portal must match (±10 under the selected
   year's rounding provision: s.288B or s.516);
 - document trail summary from extraction-notes.

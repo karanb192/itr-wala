@@ -40,6 +40,9 @@ resident-individual computation:
      special-rate income in the limit is never the lower one.
  13  Settlement: whole-rupee liability plus interest and fee, less every
      credit and payment, rounds once to ten and equals the final figure.
+ 14  Declaring the interest as a minor child's lowers old-regime income by
+     that interest or 1,500, never raises old-regime tax, and leaves
+     new-regime tax alone.
 
 Zero dependencies (Python 3.9+ stdlib). Fully deterministic for a given
 --seed: every random draw flows from one random.Random(seed).
@@ -383,6 +386,21 @@ def run_case(inp, bump_field, bump_delta):
     r2 = tax_engine.compute(inp, today=fuzz_today(inp))
     if json.dumps(r1) != json.dumps(r2):                       # invariant 2
         fail("2-determinism", "two identical compute() calls returned different JSON")
+
+    interest = {k: v for k in ("savings_interest", "fd_interest")  # invariant 14
+                if (v := (inp.get("income", {}).get("other_sources") or {}).get(k))}
+    if interest and "minor_child_interest" not in inp["income"]:
+        child = dict(inp, income=dict(inp["income"], minor_child_interest=[interest]))
+        r3 = tax_engine.compute(child, today=fuzz_today(inp))
+        if "new" in r1 and r3["new"]["tax"] != r1["new"]["tax"]:
+            fail("14-minor-child", "[new] the exemption changed new-regime tax")
+        if "old" in r1:
+            fall = (r1["old"]["heads"]["other_sources"]["total"]
+                    - r3["old"]["heads"]["other_sources"]["total"])
+            if abs(fall - min(1_500, sum(interest.values()))) > 0.011:
+                fail("14-minor-child", f"[old] other-sources income fell by {fall}")
+            if r3["old"]["tax"]["net_tax_liability"] > r1["old"]["tax"]["net_tax_liability"]:
+                fail("14-minor-child", "[old] the exemption raised the tax")
 
     for rk in ("new", "old"):
         if rk not in r1:

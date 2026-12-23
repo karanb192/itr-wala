@@ -96,6 +96,9 @@ CAP_80TTA = 10_000
 CAP_80TTB = 50_000
 CAP_HP_LOSS_SETOFF = 200_000  # s.71(3A)
 
+# s.10(32) / Schedule III, Sl. No. 17: per minor child, old regime only
+MINOR_CHILD_EXEMPTION = 1_500
+
 # 234F late fee
 FEE_234F_HIGH = 5_000
 FEE_234F_LOW = 1_000          # if total income <= 5L
@@ -235,12 +238,38 @@ def compute_capital_gains(inp):
     }
 
 
+def _minor_child_exemption(inp, regime_key, parts, warnings):
+    """Up to 1,500 of each minor child's clubbed interest, old regime only.
+    Deposit interest is exempted first, so savings interest keeps 80TTA."""
+    children = inp.get("income", {}).get("minor_child_interest") or []
+    from_fd = from_savings = 0.0
+    for child in children:
+        fd = min(_pos(child.get("fd_interest")), MINOR_CHILD_EXEMPTION)
+        from_fd += fd
+        from_savings += min(_pos(child.get("savings_interest")), MINOR_CHILD_EXEMPTION - fd)
+    exemption = from_fd + from_savings
+    if not exemption:
+        return 0.0
+    ref = section(inp, "minor_child")
+    if regime_key == "new":
+        warnings.append(f"Minor child's interest is taxed in full: the new regime does not allow the "
+                        f"{ref} exemption.")
+        return 0.0
+    parts["fd_interest"] -= from_fd
+    parts["savings_interest"] -= from_savings
+    parts["minor_child_exemption"] = exemption
+    warnings.append(f"Minor child's interest: Rs. {_fmt(exemption)} exempt under {ref}, at most "
+                    f"Rs. {MINOR_CHILD_EXEMPTION:,} per child.")
+    return exemption
+
+
 def compute_other_sources(inp, regime_key, warnings):
     os_ = inp.get("income", {}).get("other_sources") or {}
     parts = {k: _pos(os_.get(k)) for k in ("savings_interest", "fd_interest", "dividends", "family_pension", "other")}
     # Winnings (lottery/game shows s.115BB, online games s.115BBJ) are
     # special-rate income, never slab income - kept out of "total".
     parts["winnings"] = _pos(os_.get("winnings"))
+    _minor_child_exemption(inp, regime_key, parts, warnings)
     fp_ded = 0.0
     if parts["family_pension"]:
         cap = CAP_57IIA_NEW if regime_key == "new" else CAP_57IIA_OLD
@@ -977,7 +1006,7 @@ def compute(inp, today=None):
     result: dict = {"fy": rules["fy"], "ay": rules["ay"],
                    "tax_year": rules["tax_year"], "act": rules["act"],
                    "purpose": purpose, "sections": rules["sections"].copy(),
-                   "engine_version": "1.3.6"}
+                   "engine_version": "1.3.7"}
     regimes = ("new", "old") if want == "both" else (want,)
     for rk in regimes:
         comp = compute_regime(inp, rk)

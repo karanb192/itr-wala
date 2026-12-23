@@ -57,7 +57,7 @@ REFERENCES = {
         "vda": "115BBH", "winnings": "115BB/115BBJ", "salary_relief": "89",
         "senior_exemption": "207(2)", "advance_credits": "209", "belated": "139(4)",
         "regime_election": "115BAC(6)", "on_time_return": "139(1)",
-        "self_assessment": "140A(1), Explanation",
+        "self_assessment": "140A(1), Explanation", "minor_child": "10(32)",
     },
     "2026-27": {
         "professional_tax": "19(1), Table 1", "home_loan_cap": "22(2)",
@@ -68,7 +68,7 @@ REFERENCES = {
         "vda": "194(1), Table 4", "winnings": "194(1), Tables 1/5", "salary_relief": "157",
         "senior_exemption": "403(3)", "advance_credits": "405", "belated": "263(4)",
         "regime_election": "202(4)", "on_time_return": "263(1)",
-        "self_assessment": "266(3)",
+        "self_assessment": "266(3)", "minor_child": "11 (Schedule III, Sl. No. 17)",
     },
 }
 
@@ -159,6 +159,7 @@ def context_errors(inp, today=None):
             business = income.get("business_presumptive_income", 0)
             if not isinstance(business, (int, float)) or isinstance(business, bool) or not math.isfinite(business) or business <= 0:
                 errors.append("income.presumptive_section: requires positive business_presumptive_income; omit the section for salary-only or other non-business income")
+    errors.extend(_minor_child_interest(inp))
     if purpose == "advance_tax":
         if "financial_year" not in inp:
             errors.append("financial_year is required for advance-tax planning")
@@ -205,6 +206,30 @@ def context_errors(inp, today=None):
                 errors.append(field + ": must be a real YYYY-MM-DD date")
         errors.extend(_payments_outside_return(inp, rules, today))
         errors.extend(_salary_without_gross(inp))
+    return errors
+
+
+def _minor_child_interest(inp):
+    """Each entry is one child's share of interest already in other_sources."""
+    income = inp.get("income") if isinstance(inp.get("income"), dict) else {}
+    children = income.get("minor_child_interest", [])
+    name = "income.minor_child_interest"
+    keys = ("savings_interest", "fd_interest")
+    if not isinstance(children, list) or not all(
+            isinstance(c, dict) and c and set(c) <= set(keys) for c in children):
+        return [f"{name}: must be a list with one object per child, holding savings_interest and/or fd_interest"]
+    amounts = [v for c in children for v in c.values()]
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool)
+               and math.isfinite(v) and v >= 0 for v in amounts):
+        return [f"{name}: amounts must be finite, non-negative numbers"]
+    total = income.get("other_sources") if isinstance(income.get("other_sources"), dict) else {}
+    errors = []
+    for key in keys:
+        parent = total.get(key) or 0
+        if (isinstance(parent, (int, float))
+                and sum(c.get(key, 0) for c in children) > parent + 0.005):
+            errors.append(f"{name}: the children's {key} exceeds other_sources.{key}. That field must hold "
+                          "the full total, the children's interest included")
     return errors
 
 

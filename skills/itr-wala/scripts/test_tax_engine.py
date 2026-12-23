@@ -152,6 +152,67 @@ class TestReviewedPropertyAndFeeCases(unittest.TestCase):
                 self.assertEqual(result["new"]["interest_and_fees"]["234F"], 0)
 
 
+class TestMinorChildExemption(unittest.TestCase):
+    """s.10(32) and Schedule III Sl. No. 17: 1,500 per minor child, denied in
+    the new regime by s.115BAC(2)(i) and s.202(2)."""
+
+    def both(self, children, other, fy="2025-26", **more):
+        year = int(fy[:4]) + 1
+        inp = {"financial_year": fy, "regime": "both", "filing_date": f"{year}-07-28",
+               "due_date": f"{year}-07-31", "income": {"other_sources": other}, **more}
+        if children is not None:
+            inp["income"]["minor_child_interest"] = children
+        return compute(inp)
+
+    def test_old_regime_only_and_per_child(self):
+        # 10L of deposits, children 5,000 and 800: exempt 1,500 + 800 = 2,300.
+        for fy in ("2025-26", "2026-27"):
+            with self.subTest(fy=fy):
+                r = self.both([{"fd_interest": 5_000}, {"fd_interest": 800}], {"fd_interest": 1_000_000}, fy)
+                self.assertEqual(r["old"]["total_income"], 997_700)
+                self.assertEqual(r["old"]["heads"]["other_sources"]["minor_child_exemption"], 2_300)
+                self.assertEqual(r["new"]["total_income"], 1_000_000)
+                self.assertNotIn("minor_child_exemption", r["new"]["heads"]["other_sources"])
+                self.assertTrue(any("taxed in full" in w for w in r["new"]["warnings"]))
+
+    def test_no_children_changes_nothing(self):
+        other = {"fd_interest": 1_000_000, "savings_interest": 9_000}
+        self.assertEqual(self.both(None, other), self.both([], other))
+
+    def test_deposit_interest_is_exempted_before_savings_interest(self):
+        # The child has 1,000 of each: 1,000 of deposit and 500 of savings are exempt.
+        # 80TTA then rests on 9,000 - 500 = 8,500. Income 10,09,000 - 1,500 - 8,500.
+        r = self.both([{"fd_interest": 1_000, "savings_interest": 1_000}],
+                      {"fd_interest": 1_000_000, "savings_interest": 9_000})
+        self.assertEqual(r["old"]["deductions"]["80tta_ttb"], 8_500)
+        self.assertEqual(r["old"]["total_income"], 999_000)
+
+    def test_exemption_can_change_the_cheaper_regime(self):
+        # Old regime: 15L - 4.9L - 50,000 + 3.03L - 1.5L = 11,13,000; less 3,000 = 11,10,000.
+        # 1,12,500 + 30% of 1,10,000 = 1,45,500; with cess 1,51,320 (1,52,256 without
+        # the exemption). New: 17,28,000, 1,20,000 + 20% of 1,28,000; with cess 1,51,424.
+        income = {"salary": {"gross": 1_500_000, "exempt_allowances": 490_000},
+                  "other_sources": {"fd_interest": 303_000}}
+        base = {"regime": "both", "filing_date": "2026-07-28", "due_date": "2026-07-31",
+                "deductions": {"80c": 150_000}, "taxes_paid": {"tds": 100_000}}
+        plain = compute(dict(base, income=income))
+        self.assertEqual(plain["comparison"]["recommended_regime"], "new")
+        with_children = compute(dict(base, income=dict(
+            income, minor_child_interest=[{"fd_interest": 2_000}, {"fd_interest": 4_000}])))
+        self.assertEqual(with_children["comparison"]["recommended_regime"], "old")
+        self.assertEqual(with_children["old"]["tax"]["net_tax_liability"], 151_320)
+        self.assertEqual(with_children["new"], dict(plain["new"], warnings=with_children["new"]["warnings"]))
+
+    def test_malformed_or_uncounted_child_interest_is_refused(self):
+        other = {"fd_interest": 5_000}
+        for bad in ("x", {"fd_interest": 1}, [1], [{}], [{"interest": 1}], [{"fd_interest": -1}],
+                    [{"fd_interest": True}], [{"fd_interest": float("nan")}], None,
+                    [{"fd_interest": 3_000}, {"fd_interest": 2_001}], [{"savings_interest": 1}]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "minor_child_interest"):
+                compute({"filing_date": "2026-07-28",
+                         "income": {"other_sources": other, "minor_child_interest": bad}})
+
+
 class TestMixedPresumptiveVerification(unittest.TestCase):
     def test_warning_covers_both_years_purposes_and_sections(self):
         from tax_engine import render_table

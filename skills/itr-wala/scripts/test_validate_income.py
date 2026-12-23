@@ -333,6 +333,14 @@ class TestDates(unittest.TestCase):
                             "filing_date": "2026-07-28"})
         self.assertEqual(errors, [])
 
+    def test_minor_child_interest_is_checked_against_the_total(self):
+        def errs(children):
+            return vcheck({"financial_year": "2025-26", "filing_date": "2026-07-28", "income": {
+                "other_sources": {"savings_interest": 7_000}, "minor_child_interest": children}})[0]
+        self.assertEqual(errs([{"savings_interest": 7_000}]), [])
+        self.assertTrue(has(errs([{"savings_interest": 7_001}]), "minor_child_interest", "full total"))
+        self.assertEqual(len(errs("x")), 1)
+
     def test_payment_after_filing_date_rejected(self):
         # A challan dated after the return was filed cannot be claimed in it.
         base = {"financial_year": "2025-26", "filing_date": "2026-07-28"}

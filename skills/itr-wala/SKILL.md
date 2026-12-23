@@ -253,7 +253,9 @@ For FY 2025-26, use `references/form-selector.md`. For FY 2026-27, use only
 verified official TY 2026-27 forms and instructions. Then set
 `due_date` in `income.json` to that taxpayer's due date and `filing_date` to
 today (or the user's planned date) and **re-run step 6** - late-filing
-interest/fees may change the numbers. If the user is past due, the engine's
+interest/fees may change the numbers. If the return is late and income is
+within the basic exemption, ask about the other mandatory-filing conditions
+in the year's rate card (late fee) and set `filing_required` when one applies. If the user is past due, the engine's
 234A/234F figures make the cost of waiting concrete.
 
 ### 8. Reconcile

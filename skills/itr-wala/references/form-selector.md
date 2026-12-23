@@ -12,7 +12,7 @@ eligibility or screen flow below. Advance-tax estimates need no ITR form.
 1. **Non-resident or RNOR?** → Out of this skill's scope (engine is resident-only). At minimum ITR-2; refer out.
 2. **Any business or professional income?** This includes freelancing, creator/platform income, consulting, **F&O trading (non-speculative business)** and **intraday equity trading (speculative business)** - both force a business head even for a "salaried" user.
    - Eligible presumptive u/s 44AD/44ADA, total income ≤ 50,00,000, and no ITR-4 disqualifier (below) → **ITR-4 (Sugam)**. Set `income.presumptive_section`. 44AE is outside this tool's scope.
-   - Anything else with a business/profession head (actual books, presumptive + STCG, F&O, intraday, directorship, unlisted shares, foreign assets, income > 50,00,000) → **ITR-3**.
+   - Anything else with a business/profession head (actual books, presumptive + STCG, presumptive + lottery or game winnings, F&O, intraday, directorship, unlisted shares, foreign assets, income > 50,00,000) → **ITR-3**.
 3. **No business income.** Any of the ITR-1 disqualifiers below present → **ITR-2**.
 4. **None of the above** → **ITR-1 (Sahaj)**.
 
@@ -25,7 +25,7 @@ eligibility or screen flow below. Advance-tax estimates need no ITR form.
 **Hard disqualifiers** (any one → ITR-2 minimum):
 - ANY STCG u/s 111A (even 1 rupee), any capital gains other than the 112A carve-out, any capital loss.
 - Any VDA (crypto/NFT) income - Schedule VDA does not exist in ITR-1/4.
-- Lottery/game-show/online-game winnings (income taxable at special rates u/s 115BB/115BBJ).
+- Lottery/game-show/online-game winnings (income taxable at special rates u/s 115BB/115BBJ), income from owning and maintaining racehorses, or income taxed u/s 115BBE.
 - More than two house properties; brought-forward or carry-forward losses of any head.
 - Foreign assets or foreign income (Schedule FA), including **foreign RSU/ESOP merely held** (see below).
 - Director in any company; unlisted equity shares held at any time in the FY; ESOP tax deferral (eligible start-up).
@@ -49,7 +49,7 @@ Everything ITR-2 covers, plus business/profession. Specifically forces ITR-3:
 - Resident individual/HUF/firm (non-LLP); total income ≤ 50,00,000.
 - Business/profession taxed presumptively u/s 44AD or 44ADA. Although the form can cover 44AE, this tool cannot.
 - Up to two house properties, as in ITR-1 ([ITR-4 page](https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/file-itr-4-sugam-online)).
-- Same LTCG allowance as ITR-1: 112A gains ≤ 1,25,000, no losses. Any 111A STCG, other capital gains, VDA, foreign assets, directorship, or unlisted shares → ITR-3 instead.
+- Same LTCG allowance as ITR-1: 112A gains ≤ 1,25,000, no losses. **Any one of these → ITR-3 instead**: 111A STCG, other capital gains, VDA, lottery/game-show/online-game winnings, racehorse income, income taxed u/s 115BBE, agricultural income above 5,000, more than two house properties, foreign assets, directorship, unlisted shares, or tax deferred on eligible start-up ESOPs ([ITR-4 FAQ, Q2](https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/file-itr-4-sugam-online)).
 
 ## Due dates (AY 2026-27) and the engine's `due_date` input
 

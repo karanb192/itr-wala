@@ -1386,17 +1386,62 @@ class TestInstalmentCutoffs(unittest.TestCase):
         # New: 16,25,180 - 75,000 = 15,50,180; tax 60,000 + 15% of 3,50,180 =
         # 1,12,527, cess 4,501, liability 1,17,028. Old: 16,25,180 - 5,75,100
         # - 50,000 = 10,00,080; tax 1,12,500 + 24 = 1,12,524, cess 4,501,
-        # liability 1,17,025. Less TDS 1,15,003: 2,030 against 2,020 payable.
-        # Both liabilities show as 1,17,030 to the nearest ten.
+        # liability 1,17,025. Less TDS 1,15,003: 2,025 and 2,022, so 2,030
+        # against 2,020 payable. The filer pays 10 less, not the 3 between
+        # the liabilities, which both show as 1,17,030 to the nearest ten.
         result = compute({"financial_year": "2025-26", "taxes_paid": {"tds": 115_003},
                           "income": {"salary": {"gross": 1_625_180, "exempt_allowances": 575_100}},
                           "due_date": "2026-07-31", "filing_date": "2026-07-28"},
                          today=date(2026, 7, 28))
         comparison = result["comparison"]
         self.assertEqual((comparison["new_total"], comparison["old_total"]), (117_028, 117_025))
-        self.assertEqual((comparison["recommended_regime"], comparison["savings"]), ("old", 3))
+        self.assertEqual((comparison["recommended_regime"], comparison["savings"]), ("old", 10))
         self.assertEqual([result[rk]["interest_and_fees"]["final_payable_or_refund"]
                           for rk in ("new", "old")], [2_030, 2_020])
+        self.assertIn("each rounded to ten rupees (s.288B)", comparison["note"])
+
+    def test_savings_is_the_difference_in_what_is_settled(self):
+        def compare(tds, **more):
+            r = compute({"financial_year": "2025-26", "taxes_paid": {"tds": tds},
+                         "income": {"salary": {"gross": 1_625_180, "exempt_allowances": 575_100}},
+                         "due_date": "2026-07-31", "filing_date": "2026-07-28", **more},
+                        today=date(2026, 7, 28))
+            return ([r[rk]["interest_and_fees"]["final_payable_or_refund"] for rk in ("new", "old")],
+                    r["comparison"]["recommended_regime"], r["comparison"]["savings"])
+        # Liabilities 1,17,028 and 1,17,025 as above. Two refunds: less TDS
+        # 1,20,001 they are 2,973 and 2,976 refundable, so 2,970 against 2,980.
+        self.assertEqual(compare(120_001), ([-2_970, -2_980], "old", 10))
+        # Whole tens on both sides: less TDS 1,15,008 they are 2,020 and 2,017
+        # payable, so 2,020 against 2,020 and no saving.
+        self.assertEqual(compare(115_008), ([2_020, 2_020], "new", 0))
+        # Less TDS 1,17,026: 2 payable and 1 refundable both settle at nil.
+        self.assertEqual(compare(117_026), ([0, 0], "new", 0))
+
+    def test_savings_across_a_payable_and_a_refund(self):
+        # New: 18,00,000 - 75,000 = 17,25,000; tax 20,000 + 40,000 + 60,000 +
+        # 20% of 1,25,000 = 1,45,000, cess 5,800, liability 1,50,800. Old:
+        # 18,00,000 - 50,000 - 1,50,000 - 25,000 = 15,75,000; tax 12,500 +
+        # 1,00,000 + 30% of 5,75,000 = 2,85,000, cess 11,400, liability 2,96,400.
+        # Less TDS 2,90,006: 1,39,206 refundable against 6,394 payable, so a
+        # refund of 1,39,210 against 6,390 to pay: 1,45,600 apart.
+        r = compute({"financial_year": "2025-26", "taxes_paid": {"tds": 290_006},
+                     "income": {"salary": {"gross": 1_800_000}},
+                     "deductions": {"80c": 150_000, "80d": 25_000},
+                     "due_date": "2026-07-31", "filing_date": "2026-07-28"}, today=date(2026, 7, 28))
+        self.assertEqual([r[rk]["interest_and_fees"]["final_payable_or_refund"] for rk in ("new", "old")],
+                         [-139_210, 6_390])
+        c = r["comparison"]
+        self.assertEqual((c["new_total"], c["old_total"], c["recommended_regime"], c["savings"]),
+                         (150_800, 296_400, "new", 145_600))
+        self.assertNotIn("rounded to ten", c["note"])
+
+    def test_advance_tax_plans_compare_the_annual_totals(self):
+        # A plan settles nothing, so the saving stays the gap between the totals.
+        r = compute({"financial_year": "2026-27", "purpose": "advance_tax", "as_of_date": "2026-12-10",
+                     "income": {"salary": {"gross": 1_625_180, "exempt_allowances": 575_100}}})
+        c = r["comparison"]
+        self.assertEqual(c["savings"], abs(c["new_total"] - c["old_total"]))
+        self.assertNotIn("rounded to ten", c["note"])
 
     def test_regimes_level_after_rounding_keep_the_default(self):
         # The same return with TDS 1,15,000: 1,17,028 - 1,15,000 = 2,028 and
@@ -1475,7 +1520,8 @@ class TestStructure(unittest.TestCase):
                      "deductions": {"80c": 150_000, "80d": 25_000}})
         c = r["comparison"]
         self.assertIn(c["recommended_regime"], ("new", "old"))
-        self.assertEqual(c["savings"], abs(c["new_total"] - c["old_total"]))
+        self.assertEqual(c["savings"], abs(r["new"]["interest_and_fees"]["final_payable_or_refund"]
+                                           - r["old"]["interest_and_fees"]["final_payable_or_refund"]))
 
     def test_total_income_rounded_to_10(self):
         r = compute({"income": {"other_sources": {"other": 512_344}}})

@@ -70,6 +70,14 @@ also distinguishes these two legal years.
 
 ## Existing-user calculation correction
 
+**Version 1.3.9 states savings as the difference in what you pay.** The "saves" figure in
+a return's regime comparison is now the gap between the two amounts payable or refundable,
+each rounded to ₹10 as the return rounds them. Earlier versions compared the two regime
+totals before that rounding, so the figure could sit a few rupees from what a filer pays,
+up to ₹10 in versions 1.3.6 to 1.3.8.
+Tax, interest, refunds and the recommended regime do not change. See
+[what changed](docs/savings-1.3.9.md).
+
 **Version 1.3.8 adds a late fee it used to miss.** Filing FY 2025-26 late to recover TDS?
 If TDS and TCS come to ₹25,000 or more (₹50,000 for residents aged 60 or more), a return
 is mandatory even when income is within the basic exemption, so the ₹1,000 late fee
@@ -147,7 +155,7 @@ itr-wala splits the work the way it should be split:
 
 The math is defended in three layers, all shipped in the repo and run in CI on every commit:
 
-1. **158 tax tests** covering hand-derived rupee expectations and output guards: both readings of the new-regime rebate limit, marginal relief, both-year rate goldens, surcharge and loss set-off, challan dates, payments applied to fee and interest before tax, expected credits, senior exemption and mixed presumptive income.
+1. **161 tax tests** covering hand-derived rupee expectations and output guards: both readings of the new-regime rebate limit, marginal relief, both-year rate goldens, surcharge and loss set-off, challan dates, payments applied to fee and interest before tax, expected credits, senior exemption and mixed presumptive income.
 2. **143 validator tests** reject malformed, mistyped, PAN-bearing or wrong-year inputs, forecasts mixed into returns, payments dated after the filing date or the planning date, and Form 16 figures with no gross salary entered.
 3. **A property-based fuzzer** (`scripts/fuzz_engine.py`) checks determinism, rounding, cess, component totals, settlement of the final amount, comparisons, income monotonicity, payment targets and how each payment splits between charges, tax still due and excess. CI runs 3,000 cases for each year/purpose combination, 12,000 per Python version. The 1.3.0 engine passed a 360,000-case sweep (90,000 per combination, seed 42). The earlier FY 2025-26 release also underwent its 350,000+ case sweep.
 
@@ -210,7 +218,7 @@ Income-tax Act, 1961
   NET PAYABLE (-ve=refund)                                 43,530
 
 ================================================================
-  RECOMMENDED: NEW regime (saves Rs. 42,811)
+  RECOMMENDED: NEW regime (saves Rs. 42,810)
   New: 3,00,718   Old: 3,43,529
 ```
 

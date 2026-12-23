@@ -1052,7 +1052,7 @@ def compute(inp, today=None):
     result: dict = {"fy": rules["fy"], "ay": rules["ay"],
                    "tax_year": rules["tax_year"], "act": rules["act"],
                    "purpose": purpose, "sections": rules["sections"].copy(),
-                   "engine_version": "1.3.8"}
+                   "engine_version": "1.3.9"}
     regimes = ("new", "old") if want == "both" else (want,)
     for rk in regimes:
         comp = compute_regime(inp, rk)
@@ -1134,10 +1134,12 @@ def compute(inp, today=None):
         n, o = (result[rk]["tax"]["net_tax_liability"] +
                 result[rk].get("interest_and_fees", {}).get("total_interest_and_fee", 0)
                 for rk in ("new", "old"))
-        # A difference that disappears when the amount payable is rounded
-        # is no saving: the regimes are level and the default regime stands.
+        # On a return the saving is the difference in what is settled: the
+        # two amounts payable or refundable after the final rounding. When
+        # that is nil the regimes are level and the default regime stands.
         finals = [result[rk].get("interest_and_fees", {}).get("final_payable_or_refund")
                   for rk in ("new", "old")]
+        savings = abs(n - o) if None in finals else abs(finals[0] - finals[1])
 
         def cheaper(new_total, new_final):
             level = new_final is not None and new_final == finals[1]
@@ -1160,6 +1162,9 @@ def compute(inp, today=None):
                                != cheaper(n, finals[0]))
         if level and n != o:
             note += " Both regimes settle to the same amount after the final rounding."
+        elif savings != abs(n - o):
+            note += (" The saving is the difference between the two amounts payable or refundable, "
+                     f"each rounded to ten rupees ({section(inp, 'round_tax')}).")
         if reading_decides:
             note += (" The two readings of the rebate limit point to different regimes: "
                      f"on the other reading the new-regime total is {other['regime_total']:,}"
@@ -1167,7 +1172,7 @@ def compute(inp, today=None):
         result["comparison"] = {
             "new_total": n, "old_total": o,
             "recommended_regime": better,
-            "savings": 0 if level else abs(n - o),
+            "savings": savings,
             "eligibility_locked": bool(business_regime or belated_lock),
             "conditional": bool(result.get("verification_required")) or reading_decides or any(
                 result[rk].get("input_verification_required") for rk in regimes),

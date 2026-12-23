@@ -1434,6 +1434,32 @@ class TestInstalmentCutoffs(unittest.TestCase):
         self.assertEqual((c["new_total"], c["old_total"], c["recommended_regime"], c["savings"]),
                          (150_800, 296_400, "new", 145_600))
         self.assertNotIn("rounded to ten", c["note"])
+        # One rupee less TDS, 2,90,005: 1,39,205 refundable against 6,395 payable
+        # settle at 1,39,210 and 6,400. That is 1,45,610, ten more than the gap
+        # between the liabilities.
+        r = compute({"financial_year": "2025-26", "taxes_paid": {"tds": 290_005},
+                     "income": {"salary": {"gross": 1_800_000}},
+                     "deductions": {"80c": 150_000, "80d": 25_000},
+                     "due_date": "2026-07-31", "filing_date": "2026-07-28"}, today=date(2026, 7, 28))
+        self.assertEqual([r[rk]["interest_and_fees"]["final_payable_or_refund"] for rk in ("new", "old")],
+                         [-139_210, 6_400])
+        self.assertEqual(r["comparison"]["savings"], 145_610)
+
+    def test_a_closed_regime_is_compared_without_calling_it_a_saving(self):
+        # Filed a day late the old regime is closed. Liabilities 1,17,028 and
+        # 1,17,025 less TDS 1,15,003 leave 2,025 and 2,022. Each adds the 5,000
+        # late fee and one month's interest on 2,000, which is 20: 7,045 and
+        # 7,042, so 7,050 against 7,040.
+        r = compute({"financial_year": "2025-26", "taxes_paid": {"tds": 115_003},
+                     "income": {"salary": {"gross": 1_625_180, "exempt_allowances": 575_100}},
+                     "due_date": "2026-07-31", "filing_date": "2026-08-01"},
+                    today=date(2026, 8, 1))
+        self.assertEqual([r[rk]["interest_and_fees"]["final_payable_or_refund"] for rk in ("new", "old")],
+                         [7_050, 7_040])
+        c = r["comparison"]
+        self.assertEqual((c["recommended_regime"], c["eligibility_locked"], c["savings"]), ("new", True, 10))
+        self.assertIn("compared on the two amounts payable or refundable", c["note"])
+        self.assertNotIn("saving", c["note"])
 
     def test_advance_tax_plans_compare_the_annual_totals(self):
         # A plan settles nothing, so the saving stays the gap between the totals.

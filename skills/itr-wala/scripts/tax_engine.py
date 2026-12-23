@@ -1163,7 +1163,7 @@ def compute(inp, today=None):
         if level and n != o:
             note += " Both regimes settle to the same amount after the final rounding."
         elif savings != abs(n - o):
-            note += (" The saving is the difference between the two amounts payable or refundable, "
+            note += (" The regimes are compared on the two amounts payable or refundable, "
                      f"each rounded to ten rupees ({section(inp, 'round_tax')}).")
         if reading_decides:
             note += (" The two readings of the rebate limit point to different regimes: "

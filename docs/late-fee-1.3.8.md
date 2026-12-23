@@ -18,10 +18,12 @@ any of these applied during the year:
 | Current-account deposits above ₹1 crore | Same |
 | Foreign travel spending above ₹2 lakh | Same |
 | Electricity bills above ₹1 lakh | Same |
+| An asset or signing authority outside India, foreign RSUs included, held by an ordinarily resident person | Same |
+| Income above the basic exemption before capital-gains relief under sections 54 to 54GB | Same |
 
 The basic exemption is ₹4,00,000 in the new regime, and ₹2,50,000, ₹3,00,000 or ₹5,00,000 by
 age in the old one. The fee in these cases is ₹1,000, because total income is within
-₹5,00,000. The skill asks about the last six conditions when a late return falls here.
+₹5,00,000. The skill asks about every condition after the first when a late return falls here.
 
 ## Example
 
@@ -41,6 +43,9 @@ Interest income of ₹3,00,000, TDS of ₹30,000, due 31 July 2026, filed 28 Dec
 - The department's AY 2026-27 offline utility (v1.2.5) charges the fee the same way. Its
   ITR-2 fee formula and this engine agreed on all 6,000 generated returns compared. There the
   filer answers "Yes" to filing under the seventh proviso; answer it truthfully.
+- The last two conditions come from the fourth and sixth provisos. The utility's fee formula
+  does not test them, so the portal can show no fee where the engine, following the section,
+  shows ₹1,000.
 
 ## Tax Year 2026-27
 

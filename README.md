@@ -70,6 +70,13 @@ also distinguishes these two legal years.
 
 ## Existing-user calculation correction
 
+**Version 1.3.7 corrects filing instructions. No calculation changes.** Recheck a
+FY 2025-26 return prepared with an earlier version if it included a minor child's
+interest in the new regime, interest on an education loan (80E) or an electric-vehicle
+loan (80EEB), cash withdrawals with TDS under section 194N, or a cash balance filled
+from 44AD or 44ADA profit. Recheck also if you were unsure between ITR-3 and ITR-4 and
+filed ITR-4. See [who should recheck and why](docs/filing-instructions-1.3.7.md).
+
 **Version 1.3.6 rounds in the order the return form does.** Tax is carried in whole
 rupees and rounded to ₹10 once, at the amount payable or refundable, and instalment
 interest uses the return form's own base. A saved result can move, usually by ₹10 in

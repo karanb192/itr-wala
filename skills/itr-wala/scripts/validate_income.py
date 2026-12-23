@@ -42,7 +42,7 @@ SCHEMA = {
     "relief_89": "num",         # s.89(1) relief per Form 10E computation
     "residential_status": "str",  # informational; engine supports resident only
     "name": "str",                # optional; PAN/Aadhaar are deliberately NOT accepted
-    "due_date": "str", "filing_date": "str",
+    "due_date": "str", "filing_date": "str", "filing_required": "bool",
     "income": {
         "salary": {
             "gross": "num",              # 17(1)+17(2)+17(3) total from Form 16 Part B

@@ -285,6 +285,21 @@ def gen_case(rng, financial_year="2025-26", purpose="return"):
                                            for k in ("tds", "tcs")}
     if rng.random() < 0.1:
         inp["residential_status"] = "resident"
+    if purpose == "return" and rng.random() < 0.3:
+        # Tax deducted in the year can differ from the credit claimed. The
+        # validator refuses a claim above the 26AS total.
+        claimed = tp.get("tds", 0)
+        near = rng.choice((claimed, 24_999, 25_000, 49_999, 50_000))
+        totals = {k: max(0, near + rng.choice((-1, 0, 0, 1)))
+                  for k in ("form26as_total_tds", "ais_total_tds") if rng.random() < 0.7}
+        if "form26as_total_tds" in totals:
+            totals["form26as_total_tds"] = max(totals["form26as_total_tds"], claimed)
+        inp["source_totals"] = totals
+        if rng.random() < 0.3:
+            # Around the basic exemption, where these totals decide the late fee.
+            inp["income"] = {"other_sources": {"other": rng.randint(0, 520_000)}}
+            inp.pop("deductions", None)
+            inp.pop("business_regime", None)
     return inp
 
 
@@ -399,7 +414,8 @@ def run_case(inp, bump_field, bump_delta):
                     - r3["old"]["heads"]["other_sources"]["total"])
             if abs(fall - min(1_500, sum(interest.values()))) > 0.011:
                 fail("14-minor-child", f"[old] other-sources income fell by {fall}")
-            if r3["old"]["tax"]["net_tax_liability"] > r1["old"]["tax"]["net_tax_liability"]:
+            # Leaving a surcharge threshold's marginal relief can round up a rupee.
+            if r3["old"]["tax"]["net_tax_liability"] > r1["old"]["tax"]["net_tax_liability"] + 1:
                 fail("14-minor-child", "[old] the exemption raised the tax")
 
     for rk in ("new", "old"):
@@ -425,6 +441,19 @@ def run_case(inp, bump_field, bump_delta):
                     fail("4-bounds", pre + f"{k}={fees[k]} is negative")
             if fees["234F"] not in (0, 1_000, 5_000):
                 fail("4-bounds", pre + f"234F={fees['234F']} not in {{0, 1000, 5000}}")
+            totals, paid = inp.get("source_totals") or {}, inp.get("taxes_paid") or {}
+            by_source = [totals[k] + paid.get("tcs", 0) for k in ("form26as_total_tds", "ais_total_tds") if k in totals]
+            by_source = by_source or [paid.get("tds", 0) + paid.get("tcs", 0)]
+            trigger = 25_000 if inp.get("age_category", "regular") == "regular" else 50_000
+            if (inp.get("financial_year", "2025-26") == "2025-26"
+                    and inp.get("due_date") and inp.get("filing_date", "") > inp["due_date"]):
+                expected = c["gross_total_income"] > c["basic_exemption"] or by_source[0] >= trigger
+                if bool(fees["234F"]) != expected:
+                    fail("4-bounds", pre + f"late return with TDS and TCS of {by_source}: 234F={fees['234F']}")
+                conflict = (c["gross_total_income"] <= c["basic_exemption"]
+                            and len({x >= trigger for x in by_source}) > 1)
+                if conflict and not c.get("input_verification_required"):
+                    fail("4-bounds", pre + f"TDS totals {by_source} disagree on the late fee without a check")
         else:
             mismatches = advance_plan_errors(inp, t["net_tax_liability"], c["advance_tax"])
             if mismatches:

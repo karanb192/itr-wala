@@ -787,6 +787,53 @@ def _report_other_rebate_reading(comp, inp, rules, purpose, today):
         f"{'more' if difference > 0 else 'less'}). {rules['rebate_limit_caution']}")
 
 
+def _tds_tcs_deducted(inp):
+    """TDS plus TCS of the year, the figure to use first. It decides whether a return
+    is mandatory, and can differ from the credit claimed, so 26AS and AIS lead."""
+    taxes, totals = inp.get("taxes_paid") or {}, inp.get("source_totals") or {}
+    recorded = [_pos(totals[k]) for k in ("form26as_total_tds", "ais_total_tds") if totals.get(k) is not None]
+    claimed = max(_pos(taxes.get("tds")), _pos(totals.get("form16_total_tds")))
+    return [tds + _pos(taxes.get("tcs")) for tds in recorded or [claimed]]
+
+
+def _late_filing_fee(comp, inp, rules, deducted):
+    """Fee on a late return, and the reason for it."""
+    name = section(inp, "late_fee")
+    trigger = rules.get("tds_filing_trigger", {}).get(comp["age_category"])
+    # The income test comes before Chapter VI-A / VIII deductions. Below it a
+    # return can still be mandatory (s.139(1), fourth to seventh provisos).
+    if comp["gross_total_income"] > comp["basic_exemption"]:
+        why = "income is above the basic exemption"
+    elif trigger is not None and deducted >= trigger:
+        why = (f"TDS and TCS of Rs. {_fmt(deducted)} reach Rs. {_fmt(trigger)}, "
+               "which makes the return mandatory")
+    elif inp.get("filing_required"):
+        why = "filing_required is set"
+    else:
+        return 0, (f"No late fee ({name}): income is within the basic exemption"
+                   + (f" and TDS plus TCS is below Rs. {_fmt(trigger)}" if trigger is not None else "")
+                   + ". If another condition made the return mandatory, set filing_required to true.")
+    fee = FEE_234F_LOW if comp["total_income"] <= FEE_234F_INCOME_CUTOFF else FEE_234F_HIGH
+    return fee, f"Late fee ({name}) charged because {why}."
+
+
+def _late_fee_checks(comp, inp, rules):
+    """What the late fee rests on that the input leaves open: which TDS total is
+    right, and the age when it is omitted. Either counts only if the fee moves."""
+    ages = [comp] + ([] if "age_category" in inp else
+                     [compute_regime(dict(inp, age_category=a), comp["regime"])
+                      for a in ("senior", "super_senior")])
+    fees = [[_late_filing_fee(c, inp, rules, d)[0] for d in _tds_tcs_deducted(inp)] for c in ages]
+    name, checks = section(inp, "late_fee"), []
+    if any(len(set(by_total)) > 1 for by_total in fees):
+        checks.append(f"26AS and AIS show different TDS totals, and the late fee ({name}) depends on which "
+                      "is right. Reconcile them and leave out the wrong one.")
+    if any(len(set(by_age)) > 1 for by_age in zip(*fees)):
+        checks.append(f"Age omitted: the late fee ({name}) assumes under 60 throughout the year and would "
+                      "differ at 60 or 80. Enter age_category.")
+    return checks
+
+
 def compute_interest_and_fee(comp, inp, today=None):
     """234A/B/C + 234F. Simplified but deterministic; documented assumptions."""
     taxes = inp.get("taxes_paid") or {}
@@ -852,9 +899,8 @@ def compute_interest_and_fee(comp, inp, today=None):
                                   f"no advance-tax liability ({section(inp, 'senior_exemption')}); "
                                   f"{section(inp, 'advance_interest')}/{section(inp, 'deferment_interest')} waived.")
 
-    # The filing obligation tests income before Chapter VI-A / VIII deductions.
-    if filing > due and comp["gross_total_income"] > comp["basic_exemption"]:
-        out["234F"] = FEE_234F_LOW if comp["total_income"] <= FEE_234F_INCOME_CUTOFF else FEE_234F_HIGH
+    if filing > due:
+        out["234F"], out["late_fee_note"] = _late_filing_fee(comp, inp, rules, _tds_tcs_deducted(inp)[0])
 
     presumptive = single_presumptive_instalment(inp)
     component = (_ay2026_27_mixed_interest(comp, inp, tds, advance_list, filing)
@@ -1006,7 +1052,7 @@ def compute(inp, today=None):
     result: dict = {"fy": rules["fy"], "ay": rules["ay"],
                    "tax_year": rules["tax_year"], "act": rules["act"],
                    "purpose": purpose, "sections": rules["sections"].copy(),
-                   "engine_version": "1.3.7"}
+                   "engine_version": "1.3.8"}
     regimes = ("new", "old") if want == "both" else (want,)
     for rk in regimes:
         comp = compute_regime(inp, rk)
@@ -1024,6 +1070,8 @@ def compute(inp, today=None):
         elif business_regime and business_regime != rk:
             comp["warnings"].append(f"{rk.title()}-regime figures are informational: "
                                     f"business_regime confirms {business_regime} is in force.")
+        if belated:
+            checks += _late_fee_checks(comp, inp, rules)
         if checks:
             comp["input_verification_required"] = checks
         heads = comp["heads"]
@@ -1290,6 +1338,8 @@ def render_table(result):
                                 "234C": "Instalment interest", "234F": "Late-filing fee"}
                 amount(f"{descriptions[k]} s.{labels[k]}", i[k])
         amount("NET PAYABLE (-ve=refund)", i['final_payable_or_refund'])
+        if i.get("late_fee_note"):
+            add("  " + i["late_fee_note"])
     if "comparison" in result:
         cmp_ = result["comparison"]
         add("\n" + "=" * 64)

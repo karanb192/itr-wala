@@ -242,7 +242,8 @@ figure's `unverified` list means the instalment interest behind its `regime_tota
 needs verification. See [the rebate note](https://github.com/karanb192/itr-wala/blob/main/docs/rebate-correction.md).
 
 Also check each regime's `input_verification_required`. Missing employer-NPS salary
-basis or employer type, and missing business-regime election history, make that
+basis or employer type, missing business-regime election history, and a missing
+age or conflicting 26AS and AIS totals that decide the late fee make that
 computation provisional. Obtain the evidence, fill the documented fields and rerun
 before recommending payment or calling a return ready. Historical files remain
 readable; a numerical comparison does not establish eligibility.
@@ -252,9 +253,14 @@ readable; a numerical comparison does not establish eligibility.
 For FY 2025-26, use `references/form-selector.md`. For FY 2026-27, use only
 verified official TY 2026-27 forms and instructions. Then set
 `due_date` in `income.json` to that taxpayer's due date and `filing_date` to
-today (or the user's planned date) and **re-run step 6** - late-filing
-interest/fees may change the numbers. If the user is past due, the engine's
-234A/234F figures make the cost of waiting concrete.
+today (or the user's planned date). If the return is late and income is
+within the basic exemption, ask about the other mandatory-filing conditions
+in the year's rate card (late fee) and set `filing_required` when one applies.
+Record every one that applies in `work/extraction-notes.md`: they decide the
+portal's seventh-proviso answer.
+Then **validate again and re-run step 6** before presenting figures or going on:
+late-filing interest and fees may change the numbers. If the user is past due,
+the engine's 234A/234F figures make the cost of waiting concrete.
 
 ### 8. Reconcile
 
@@ -275,6 +281,9 @@ Generate `output/filing-pack.md`:
 - a **portal field map**: every schedule of the chosen form → the exact
   value to enter, in portal order;
 - TDS/prepaid credits table;
+- for a return within the basic exemption, every condition that makes it mandatory
+  and the seventh-proviso answer, worked out in the order given in
+  `references/portal-walkthrough.md`;
 - final payable/refund figure the portal must match (±10 under the selected
   year's rounding provision: s.288B or s.516);
 - document trail summary from extraction-notes.

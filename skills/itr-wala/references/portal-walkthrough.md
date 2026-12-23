@@ -19,6 +19,12 @@ computation. See [rates-fy2026-27.md](rates-fy2026-27.md).
 ## Route A - Online portal (recommended for ITR-1/4; works for ITR-1 to 4)
 
 1. **Navigate**: e-File -> Income Tax Returns -> File Income Tax Return -> AY 2026-27 -> mode "Online" -> Individual -> select the ITR form already decided in the filing pack (do not let the portal's "Help me decide" override it) -> reason for filing (normally s.139(1), on/before due date).
+   - **Seventh-proviso question** ("Are you filing return of income under Seventh proviso to section 139(1) but otherwise not required to furnish return of income?"). Ask in this order and stop at the first match:
+     1. Is the return required anyway? It is when income before Chapter VI-A deductions and before relief under sections 54 to 54GB is above the basic exemption, or when the foreign-asset condition in the rate card applies. Answer **No**, even if TDS or another condition below applies too.
+     2. Otherwise, did current-account deposits, foreign travel, electricity, turnover, professional receipts, TDS and TCS, or savings deposits cross the limit in the rate card? Answer **Yes** and enter that condition and its amount. The last four are "other conditions prescribed under clause (iv)".
+     3. Otherwise answer **No**.
+
+     After a No in step 1 with income within the basic exemption, the portal can show no late fee where the engine shows one.
 2. **Prefill check**: the portal pre-fills from AIS/26AS/employer filings. Verify EVERY prefilled figure against the filing pack. Our reconciled numbers win - prefill can be stale or wrong - but never override silently: if prefill differs, first investigate why (missed income source? stale prefill? duplicate AIS entry?). If the difference is real income we missed, go back and re-run the engine; do not absorb it at the portal.
 3. **Fill schedule by schedule**: open Return Summary / "Select Schedule", walk each schedule in the filing pack's portal-mapping table, enter values, and click **Confirm** on each. Typical order: personal info -> gross income schedules (Salary, HP, CG, OS, presumptive) -> deductions (VI-A) -> taxes paid (TDS/TCS/Schedule IT) -> Part B-TI -> Part B-TTI.
 4. **Validate**: "Proceed to Verification" runs Upload Level Validation. Fix every listed defect (catalogue below) and re-run until it reports **0 errors**. Category-A defects block upload; do not proceed with any error outstanding.

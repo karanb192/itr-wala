@@ -41,6 +41,26 @@ CI validates and computes both bundled example inputs after the suites.
 Run `python3 tests/test_installer.py -v` to exercise installation and upgrades.
 The installer matrix uses Windows PowerShell 5.1, PowerShell 7, Git Bash on Windows and macOS Bash.
 
+### Manual check for savings deposits and the filing pack
+
+Use a synthetic FY 2025-26 return for an ordinarily resident individual aged 40
+in the new regime. Use ₹3 lakh of interest income, a 31 July 2026 due date,
+filing on 28 December 2026, and no other filing conditions or tax credits
+beyond those shown. Check the filing pack without submitting a return.
+
+| Deposits in two savings accounts | TDS | Owns a foreign bank account | `filing_required` | Seventh proviso | Refund |
+|---|---|---|---|---|---|
+| ₹30,00,000 + ₹19,99,999 | ₹20,000 | No | false | No | ₹20,000 |
+| ₹30,00,000 + ₹20,00,000 | ₹20,000 | No | true | Yes | ₹19,000 |
+| ₹30,00,000 + ₹20,00,000 | ₹25,000 | No | true | Yes | ₹24,000 |
+| ₹30,00,000 + ₹20,00,000 | ₹25,000 | Yes | true | No | ₹24,000 |
+
+[Rule 12AB(iv)](https://wm.incometaxindia.gov.in/w/rule-12ab) counts deposits
+across accounts. The engine receives only the flag for deposits. Check that
+the pack records all three conditions in the last row. The foreign account
+independently requires filing under [section 139(1)](https://www.incometaxindia.gov.in/w/section-139-59),
+so the seventh-proviso answer changes while the [section 234F fee](https://wm.incometaxindia.gov.in/w/section-234f) stays the same.
+
 ## What help is most wanted
 
 - **Wrong-rate or wrong-interest reports.** Top priority in season. Open an issue with a minimal `income.json` repro and what the figure should be, with the section of the Act.

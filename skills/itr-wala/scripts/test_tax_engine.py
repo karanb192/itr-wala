@@ -1550,6 +1550,36 @@ class TestInstalmentCutoffs(unittest.TestCase):
                          ["2025-06-15", "2025-09-15", "2025-12-15", "2026-03-15"])
 
 
+class TestLegacyPresumptiveDetection(unittest.TestCase):
+    """A FY 2025-26 file with presumptive income, no section and no other
+    income keeps the single March instalment. The test reads named fields."""
+
+    def test_named_income_fields_decide_it(self):
+        from tax_years import (CAPITAL_GAIN_FIELDS, OTHER_SOURCE_FIELDS,
+                               single_presumptive_instalment)
+        from validate_income import SCHEMA
+        # Amount fields only: a nested record added to the schema is not one.
+        def amounts(head):
+            return {k for k, kind in SCHEMA["income"][head].items() if kind == "num"}
+        self.assertEqual(set(CAPITAL_GAIN_FIELDS), amounts("capital_gains"))
+        self.assertEqual(set(OTHER_SOURCE_FIELDS), amounts("other_sources"))
+        base = {"income": {"business_presumptive_income": 2_000_000}}
+        self.assertTrue(single_presumptive_instalment(base))
+        for head, fields in (("capital_gains", CAPITAL_GAIN_FIELDS),
+                             ("other_sources", OTHER_SOURCE_FIELDS)):
+            for field in fields:
+                with self.subTest(field=field):
+                    inp = {"income": {"business_presumptive_income": 2_000_000, head: {field: 1}}}
+                    self.assertFalse(single_presumptive_instalment(inp))
+
+    def test_a_record_beside_the_fields_is_not_income(self):
+        from tax_years import single_presumptive_instalment
+        inp = {"income": {"business_presumptive_income": 2_000_000,
+                          "capital_gains": {"brought_forward": {"stcl": 50_000}},
+                          "other_sources": {"accrual": [0, 0, 0, 0, 0]}}}
+        self.assertTrue(single_presumptive_instalment(inp))
+
+
 class TestStructure(unittest.TestCase):
     def test_comparison_present_and_consistent(self):
         r = compute({"income": {"salary": {"gross": 1_800_000}},

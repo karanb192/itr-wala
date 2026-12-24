@@ -348,9 +348,12 @@ def advance_plan_errors(inp, liability, plan):
     y = int(inp["financial_year"][:4])
     dates = [(f"{y}-06-15", 15), (f"{y}-09-15", 45),
              (f"{y}-12-15", 75), (f"{y + 1}-03-15", 100)]
+    def amounts(head):
+        # Numbers only: a record beside the income fields is not income.
+        return sum(v for v in income.get(head, {}).values()
+                   if isinstance(v, (int, float)) and not isinstance(v, bool))
     non_business = (income.get("salary", {}).get("gross", 0)
-                    + sum(income.get("capital_gains", {}).values())
-                    + sum(income.get("other_sources", {}).values())
+                    + amounts("capital_gains") + amounts("other_sources")
                     + sum(p.get("rent_received", 0) for p in income.get("house_property", [])))
     if income.get("business_presumptive_income", 0) > 0 and (
             income.get("presumptive_section") in ("44AD", "44ADA") or

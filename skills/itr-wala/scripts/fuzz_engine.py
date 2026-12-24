@@ -535,8 +535,11 @@ def run_case(inp, bump_field, bump_delta):
         finals = {rk: r1[rk]["interest_and_fees"]["final_payable_or_refund"]
                   for rk in ("new", "old") if "interest_and_fees" in r1[rk]}
         level = len(finals) == 2 and finals["new"] == finals["old"]
-        if comp["savings"] != (0 if level else abs(n - o)):
+        settled = abs(finals["new"] - finals["old"]) if len(finals) == 2 else abs(n - o)
+        if comp["savings"] != settled or abs(settled - abs(n - o)) > 10:
             fail("7-comparison", f"savings={comp['savings']} with totals {n}, {o} and finals {finals}")
+        if len(finals) == 2 and (n - o) * (finals["new"] - finals["old"]) < 0:
+            fail("7-comparison", f"totals {n}, {o} and finals {finals} point to different regimes")
         rec = comp["recommended_regime"]
         business = inp.get("income", {}).get("business_presumptive_income", 0) > 0
         due = date.fromisoformat(inp.get("due_date", f"{int(inp.get('financial_year', '2025-26')[:4])+1}-07-31"))
